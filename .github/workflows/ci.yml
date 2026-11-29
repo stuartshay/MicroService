@@ -121,7 +121,7 @@ jobs:
       - name: Set up Python for the shape refresh tests
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: '3.15'
+          python-version: '3.12'
 
       - name: Test shape refreshes
         run: |
