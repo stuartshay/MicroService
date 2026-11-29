@@ -35,10 +35,9 @@ import json
 import math
 import re
 import sys
+import http.client
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -49,11 +48,9 @@ QUERY = FOLDER / "outlines.overpassql"
 OUTPUT = FOLDER / "outlines.geojson"
 STATIONS_CSV = FILES / "Subway_Station_Locations" / "Stations.csv"
 
-OVERPASS_SERVERS = (
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-)
+# Fetched over HTTPS from these Overpass hosts only, at this path
+OVERPASS_SERVERS = ("overpass-api.de", "overpass.kumi.systems", "overpass.private.coffee")
+OVERPASS_PATH = "/api/interpreter"
 USER_AGENT = "MicroService-refresh-outlines (+https://github.com/stuartshay/MicroService)"
 ATTEMPTS = 6
 FIRST_WAIT_SECONDS = 15
@@ -117,10 +114,21 @@ def read_stations(path: Path = STATIONS_CSV) -> list[Station]:
 
 
 def post_query(server: str, query: str) -> dict:
-    body = urllib.parse.urlencode({"data": query}).encode("utf-8")
-    request = urllib.request.Request(server, data=body, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT_SECONDS) as response:  # noqa: S310 (fixed https servers)
-        return json.loads(response.read().decode("utf-8"))
+    """POST the query to an Overpass host (one of OVERPASS_SERVERS) over HTTPS."""
+    if server not in OVERPASS_SERVERS:
+        raise ValueError(f"{server} is not an Overpass server this script uses")
+    connection = http.client.HTTPSConnection(server, timeout=HTTP_TIMEOUT_SECONDS)
+    try:
+        body = urllib.parse.urlencode({"data": query})
+        connection.request("POST", OVERPASS_PATH, body=body, headers={
+            "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded"})
+        response = connection.getresponse()
+        payload = response.read()
+        if response.status != 200:
+            raise RuntimeError(f"HTTP {response.status}")
+        return json.loads(payload.decode("utf-8"))
+    finally:
+        connection.close()
 
 
 def check_response(data: dict) -> dict:
@@ -133,23 +141,31 @@ def check_response(data: dict) -> dict:
     return data
 
 
-def fetch(query: str, post: Callable[[str, str], dict] = post_query, sleep: Callable[[float], None] = time.sleep,
-          servers: tuple[str, ...] = OVERPASS_SERVERS, attempts: int = ATTEMPTS,
-          first_wait: float = FIRST_WAIT_SECONDS, log: Callable[[str], None] = print) -> dict:
+@dataclass(frozen=True)
+class Retry:
+    """Which servers to try, how many rounds, and the first wait between rounds (it doubles)."""
+
+    servers: tuple[str, ...] = OVERPASS_SERVERS
+    attempts: int = ATTEMPTS
+    first_wait: float = FIRST_WAIT_SECONDS
+
+
+def fetch(query: str, post: Callable[[str, str], dict] = post_query,
+          sleep: Callable[[float], None] = time.sleep, retry: Retry = Retry()) -> dict:
     """The query's response from the first server that answers, trying each server in turn and
     doubling the wait after every round."""
-    wait = first_wait
-    for attempt in range(1, attempts + 1):
-        for server in servers:
+    wait = retry.first_wait
+    for attempt in range(1, retry.attempts + 1):
+        for server in retry.servers:
             try:
                 return check_response(post(server, query))
-            except (urllib.error.URLError, TimeoutError, OSError, ValueError, RuntimeError) as error:
-                log(f"  {urllib.parse.urlsplit(server).netloc}: {error}")
-        if attempt < attempts:
-            log(f"  round {attempt} of {attempts} failed; waiting {wait:.0f} s")
+            except (OSError, ValueError, RuntimeError, http.client.HTTPException) as error:
+                print(f"  {server}: {error}")
+        if attempt < retry.attempts:
+            print(f"  round {attempt} of {retry.attempts} failed; waiting {wait:.0f} s")
             sleep(wait)
             wait *= 2
-    raise RuntimeError(f"no Overpass server answered after {attempts} rounds")
+    raise RuntimeError(f"no Overpass server answered after {retry.attempts} rounds")
 
 
 # --- Geometry -------------------------------------------------------------------------------
@@ -234,27 +250,28 @@ def way_coordinates(geometry: list[dict]) -> Ring:
     return [rounded((node["lon"], node["lat"])) for node in geometry if node]
 
 
+def attach(ring: Ring, segment: Ring) -> bool:
+    """Adds the segment to the ring's end or start when they meet (either way round)."""
+    if segment[0] == ring[-1] or segment[-1] == ring[-1]:
+        ring += segment[1:] if segment[0] == ring[-1] else segment[-2::-1]
+        return True
+    if segment[-1] == ring[0] or segment[0] == ring[0]:
+        ring[:0] = segment[:-1] if segment[-1] == ring[0] else segment[:0:-1]
+        return True
+    return False
+
+
 def join_rings(segments: list[Ring]) -> list[Ring]:
-    """Closed rings from way segments that meet end to end (a multipolygon's members)."""
+    """Closed rings from way segments that meet end to end (a multipolygon's members); a ring
+    that can't be closed is dropped."""
     rings, open_segments = [], [list(s) for s in segments if len(s) > 1]
     while open_segments:
         ring = open_segments.pop(0)
         while ring[0] != ring[-1]:
-            for i, segment in enumerate(open_segments):
-                if segment[0] == ring[-1]:
-                    ring += segment[1:]
-                elif segment[-1] == ring[-1]:
-                    ring += segment[-2::-1]
-                elif segment[-1] == ring[0]:
-                    ring[:0] = segment[:-1]
-                elif segment[0] == ring[0]:
-                    ring[:0] = segment[:0:-1]
-                else:
-                    continue
-                open_segments.pop(i)
+            index = next((i for i, segment in enumerate(open_segments) if attach(ring, segment)), None)
+            if index is None:
                 break
-            else:
-                break  # the ring can't be closed: drop it
+            open_segments.pop(index)
         if ring[0] == ring[-1] and len(ring) >= 4:
             rings.append(ring)
     return rings
@@ -411,7 +428,7 @@ class Index:
         for member in stop_area.get("members") or []:
             node = self.elements.get(f"{member['type']}/{member['ref']}")
             tags = (node or {}).get("tags", {})
-            if node and member["type"] == "node" and (tags.get("railway") == "station" or tags.get("public_transport") == "station"):
+            if node and member["type"] == "node" and "station" in (tags.get("railway"), tags.get("public_transport")):
                 result.append(node)
         return result
 
@@ -461,18 +478,19 @@ def tie(index: Index, element: dict, geometry: dict, stations: list[Station]) ->
     return (station.complex_id, "nearest") if station and metres <= TIE_METRES else None
 
 
-def feature(kind: str, element: dict, geometry: dict, complex_id: int | None,
-            name: str | None = None, wikidata: str | None = None) -> dict:
+def feature(kind: str, element: dict, geometry: dict, complex_id: int | None, closed: dict | None = None) -> dict:
+    """The GeoJSON feature; a track or closed station takes the closed station's (tags) name
+    and wikidata."""
     tags = element.get("tags", {})
     properties = {
         "kind": kind,
-        "name": name if kind in ("track", "closedStation") else tags.get("name"),
+        "name": (closed or tags).get("name"),
         "level": level(tags),
         "complexId": complex_id,
         "osmId": osm_id(element),
     }
-    if kind in ("track", "closedStation"):
-        properties["wikidata"] = wikidata
+    if closed is not None:
+        properties["wikidata"] = closed.get("wikidata")
     properties["source"] = SOURCE
     properties["attribution"] = ATTRIBUTION
     return {"type": "Feature", "geometry": geometry, "properties": properties}
@@ -515,21 +533,22 @@ def build_closed(index: Index, extract: Extract) -> None:
     candidates = index.by_tags(closed_station, ("node",))
     closed = [n for n in candidates if subway_station(n.get("tags", {}))]
     extract.skipped_closed = len(candidates) - len(closed)
-    tracks = [(t, line_geometry(t)) for t in index.by_tags(
-        lambda t: any(t.get(k) == "subway" for k in TRACK_KEYS) and not other_system(t), ("way",))]
+    tracks = []
+    for way_ in index.by_tags(lambda t: any(t.get(k) == "subway" for k in TRACK_KEYS) and not other_system(t), ("way",)):
+        geometry = line_geometry(way_)
+        if geometry is not None:
+            tracks.append((way_, geometry))
+    # Each track within TRACK_METRES of a closed station, with the nearest one
     nearest: dict[str, tuple[float, dict, dict, dict]] = {}
     for node in closed:
-        tags = node.get("tags", {})
         point = {"type": "Point", "coordinates": [round(node["lon"], DECIMALS), round(node["lat"], DECIMALS)]}
-        extract.features.append(feature("closedStation", node, point, None, tags.get("name"), tags.get("wikidata")))
+        extract.features.append(feature("closedStation", node, point, None, node.get("tags", {})))
         for track, geometry in tracks:
-            metres = distance(tuple(point["coordinates"]), geometry) if geometry else math.inf
-            if metres <= TRACK_METRES and (osm_id(track) not in nearest or metres < nearest[osm_id(track)][0]):
+            metres = distance((point["coordinates"][0], point["coordinates"][1]), geometry)
+            if metres <= TRACK_METRES and metres < nearest.get(osm_id(track), (math.inf,))[0]:
                 nearest[osm_id(track)] = (metres, node, track, geometry)
-    # A track near two closed stations belongs to the nearer
     for _, node, track, geometry in nearest.values():
-        tags = node.get("tags", {})
-        extract.features.append(feature("track", track, geometry, None, tags.get("name"), tags.get("wikidata")))
+        extract.features.append(feature("track", track, geometry, None, node.get("tags", {})))
 
 
 def sort_key(feature_: dict) -> tuple:
@@ -557,7 +576,7 @@ def to_geojson(features: list[dict]) -> str:
 
 def summary(extract: Extract, current: list[dict] | None) -> str:
     counts = {kind: sum(1 for f in extract.features if f["properties"]["kind"] == kind) for kind in KINDS}
-    lines = [
+    out = [
         "outlines: " + ", ".join(f"{counts[k]} {k}" for k in KINDS)
         + f"; {len(extract.dropped)} dropped (no MTA complex)",
         f"  skipped (not NYC Subway): {extract.skipped} areas, {extract.skipped_closed} closed station nodes",
@@ -567,10 +586,10 @@ def summary(extract: Extract, current: list[dict] | None) -> str:
     if current is not None:
         before = {f["properties"]["osmId"] for f in current}
         after = {f["properties"]["osmId"] for f in extract.features}
-        lines.append(f"  added {len(after - before)}: {', '.join(sorted(after - before)[:20])}")
-        lines.append(f"  removed {len(before - after)}: {', '.join(sorted(before - after)[:20])}")
-    lines += [f"  dropped {d}" for d in extract.dropped]
-    return "\n".join(lines)
+        out.append(f"  added {len(after - before)}: {', '.join(sorted(after - before)[:20])}")
+        out.append(f"  removed {len(before - after)}: {', '.join(sorted(before - after)[:20])}")
+    out += [f"  dropped {d}" for d in extract.dropped]
+    return "\n".join(out)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:

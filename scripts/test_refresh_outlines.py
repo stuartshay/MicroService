@@ -3,8 +3,9 @@
 import importlib.util
 import json
 import sys
+import contextlib
+import io
 import unittest
-import urllib.error
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "refresh-outlines.py"
@@ -12,6 +13,8 @@ SCRIPT = Path(__file__).resolve().parent / "refresh-outlines.py"
 
 def load():
     spec = importlib.util.spec_from_file_location("refresh_outlines", SCRIPT)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {SCRIPT}")
     module = importlib.util.module_from_spec(spec)
     sys.modules["refresh_outlines"] = module
     spec.loader.exec_module(module)
@@ -95,26 +98,33 @@ class FetchTest(unittest.TestCase):
     def test_retries_each_server_with_doubling_waits(self):
         calls, waits = [], []
 
-        def post(server, query):
+        def post(server, _query):
             calls.append(server)
             if len(calls) < 5:
-                raise urllib.error.HTTPError(server, 504, "Gateway Timeout", {}, None)
+                raise RuntimeError("HTTP 504")
             return {"elements": [{"type": "node", "id": 1}]}
 
-        data = ro.fetch("query", post=post, sleep=waits.append, servers=("a", "b"), first_wait=10, log=lambda _: None)
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            data = ro.fetch("query", post=post, sleep=waits.append, retry=ro.Retry(("a", "b"), 6, 10))
+
+        self.assertIn("a: HTTP 504", log.getvalue())
 
         self.assertEqual(calls, ["a", "b", "a", "b", "a"])
         self.assertEqual(waits, [10, 20])
         self.assertEqual(data["elements"][0]["id"], 1)
 
     def test_gives_up_after_the_last_round(self):
-        def post(server, query):
+        def post(server, _query):
             raise TimeoutError("timed out")
 
         waits = []
-        with self.assertRaises(RuntimeError):
-            ro.fetch("query", post=post, sleep=waits.append, servers=("a",), attempts=3, first_wait=1, log=lambda _: None)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+            ro.fetch("query", post=post, sleep=waits.append, retry=ro.Retry(("a",), 3, 1))
         self.assertEqual(waits, [1, 2])
+
+    def test_posts_only_to_the_overpass_servers(self):
+        with self.assertRaises(ValueError):
+            ro.post_query("example.com", "query")
 
     def test_a_runtime_error_remark_is_a_failure(self):
         with self.assertRaises(RuntimeError):
@@ -123,9 +133,7 @@ class FetchTest(unittest.TestCase):
             ro.check_response({"elements": []})
 
     def test_three_servers_and_a_generic_user_agent(self):
-        self.assertEqual(
-            [s.split("/")[2] for s in ro.OVERPASS_SERVERS],
-            ["overpass-api.de", "overpass.kumi.systems", "overpass.private.coffee"])
+        self.assertEqual(ro.OVERPASS_SERVERS, ("overpass-api.de", "overpass.kumi.systems", "overpass.private.coffee"))
         self.assertNotIn("@", ro.USER_AGENT)
 
     def test_the_query_is_one_request_for_the_five_boroughs(self):
@@ -176,6 +184,13 @@ class GeometryTest(unittest.TestCase):
 
     def test_an_open_way_is_not_an_area(self):
         self.assertIsNone(ro.area_geometry(way(1, {}, square(40.0, -74.0)[:3], closed=False)))
+
+    def test_rings_join_segments_either_way_round_and_drop_open_ones(self):
+        a, b, c, d = (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)
+        rings = ro.join_rings([[a, b], [c, b], [d, c], [a, d], [(5.0, 5.0), (6.0, 6.0)]])
+        self.assertEqual(rings, [[a, b, c, d, a]])
+        # Segments that meet the ring's start, either way round
+        self.assertEqual(ro.join_rings([[b, c], [a, b], [a, d], [d, c]]), [[d, a, b, c, d]])
 
     def test_a_multipolygon_joins_its_ways_and_keeps_its_hole(self):
         outer = square(40.0, -74.0, 0.001)

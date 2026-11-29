@@ -78,6 +78,48 @@ namespace MicroService.Test.Unit
             });
         }
 
+        [Theory(DisplayName = "Subway outlines - a file that isn't a FeatureCollection of outlines is refused")]
+        [InlineData("null", "not a GeoJSON FeatureCollection")]
+        [InlineData("{}", "no features")]
+        [InlineData("""{"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-74,40]}}]}""", "no properties")]
+        [InlineData("""{"features":[{"type":"Feature","geometry":null,"properties":{"osmId":"node/1"}}]}""", "node/1 has no geometry")]
+        public void Parse_RefusesBadFiles(string json, string message)
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => SubwayOutlineService.Parse(json));
+
+            Assert.Contains(message, exception.Message, StringComparison.Ordinal);
+        }
+
+        [Fact(DisplayName = "Subway outlines - a feature without a kind or complex parses with none")]
+        public void Parse_NoKindOrComplex()
+        {
+            var outline = Assert.Single(SubwayOutlineService.Parse("""{"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-74,40]},"properties":{}}]}"""));
+
+            Assert.Equal(string.Empty, outline.Kind);
+            Assert.Null(outline.ComplexId);
+        }
+
+        [Theory(DisplayName = "Subway outlines - near skips outlines whose box is farther than the radius on any side")]
+        [InlineData(40.0001, -74.0010)]
+        [InlineData(40.0001, -73.9980)]
+        [InlineData(39.9990, -73.9999)]
+        [InlineData(40.0020, -73.9999)]
+        public void GetNear_OutsideTheBox(double latitude, double longitude)
+        {
+            WithOutlines(service =>
+            {
+                using var document = JsonDocument.Parse(service.GetNearGeoJson(latitude, longitude, 5));
+
+                Assert.Empty(OsmIds(document));
+            });
+        }
+
+        [Fact(DisplayName = "Subway outlines - the service needs a cache")]
+        public void Constructor_RequiresACache()
+        {
+            Assert.Throws<ArgumentNullException>(() => new SubwayOutlineService(RepositoryFiles.Options(), null!));
+        }
+
         [Fact(DisplayName = "Subway outlines - the service needs the shape root")]
         public void Constructor_RequiresTheShapeRoot()
         {
