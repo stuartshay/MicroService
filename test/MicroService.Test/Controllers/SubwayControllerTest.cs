@@ -272,6 +272,171 @@ namespace MicroService.Test.Controllers
             await AssertBadRequest($"/api/v1/Subway/stations?near={near}", "near", "the most is 300");
         }
 
+        [Fact(DisplayName = "Subway API - entrances near a point are GeoJSON points, nearest first, cacheable for a day")]
+        public async Task Entrances_Near()
+        {
+            // The Cathedral Parkway-110 St station of the 1, on the stations map
+            using var response = await GetAsync("/api/v1/Subway/entrances?near=40.803889,-73.966944&radius=150");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/geo+json", response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("public, max-age=86400", response.Headers.CacheControl?.ToString());
+
+            using var document = await ReadJsonAsync(response);
+            Assert.Equal("FeatureCollection", document.RootElement.GetProperty("type").GetString());
+            var features = document.RootElement.GetProperty("features").EnumerateArray().ToList();
+
+            // Its three stairs: 27, 59 and 62 m away
+            Assert.Equal(3, features.Count);
+            Assert.All(features, f => Assert.Equal("Point", f.GetProperty("geometry").GetProperty("type").GetString()));
+            var nearest = features[0].GetProperty("geometry").GetProperty("coordinates");
+            Assert.Equal(-73.9666339, nearest[0].GetDouble(), 7);
+            Assert.Equal(40.8039646, nearest[1].GetDouble(), 7);
+
+            var properties = features[0].GetProperty("properties");
+            Assert.Equal("Stair", properties.GetProperty("type").GetString());
+            Assert.True(properties.GetProperty("entry").GetBoolean());
+            Assert.True(properties.GetProperty("exit").GetBoolean());
+            Assert.False(properties.GetProperty("elevator").GetBoolean());
+            Assert.Equal(308, properties.GetProperty("stationId").GetInt32());
+            Assert.Equal(308, properties.GetProperty("complexId").GetInt32());
+            Assert.Equal("Cathedral Pkwy (110 St)", properties.GetProperty("stopName").GetString());
+            Assert.Equal(["1"], properties.GetProperty("routes").EnumerateArray().Select(r => r.GetString()));
+            Assert.Equal(
+                ["type", "entry", "exit", "elevator", "stationId", "complexId", "stopName", "routes"],
+                properties.EnumerateObject().Select(p => p.Name));
+        }
+
+        [Fact(DisplayName = "Subway API - the entrances' default radius is 150 metres")]
+        public async Task Entrances_DefaultRadius()
+        {
+            using var near = await GetAsync("/api/v1/Subway/entrances?near=40.803889,-73.966944");
+            using var wider = await GetAsync("/api/v1/Subway/entrances?near=40.803889,-73.966944&radius=1000");
+            using var narrow = await GetAsync("/api/v1/Subway/entrances?near=40.803889,-73.966944&radius=1");
+
+            using var nearDocument = await ReadJsonAsync(near);
+            using var widerDocument = await ReadJsonAsync(wider);
+            using var narrowDocument = await ReadJsonAsync(narrow);
+            Assert.Equal(3, nearDocument.RootElement.GetProperty("features").GetArrayLength());
+            Assert.True(widerDocument.RootElement.GetProperty("features").GetArrayLength() > 3);
+            Assert.Equal(0, narrowDocument.RootElement.GetProperty("features").GetArrayLength());
+        }
+
+        [Fact(DisplayName = "Subway API - entrances of complexes, with their elevator and entry flags")]
+        public async Task Entrances_Complexes()
+        {
+            // Times Sq-42 St/Port Authority Bus Terminal (611) and Lexington Av/51-53 Sts (612)
+            using var response = await GetAsync("/api/v1/Subway/entrances?complexes=611,612");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/geo+json", response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("public, max-age=86400", response.Headers.CacheControl?.ToString());
+
+            using var document = await ReadJsonAsync(response);
+            var properties = document.RootElement.GetProperty("features").EnumerateArray()
+                .Select(f => f.GetProperty("properties"))
+                .ToList();
+
+            Assert.Equal(49, properties.Count);
+            Assert.Equal(28, properties.Count(p => p.GetProperty("complexId").GetInt32() == 611));
+            Assert.Equal(21, properties.Count(p => p.GetProperty("complexId").GetInt32() == 612));
+
+            // By complex, then station
+            var order = properties.Select(p => (p.GetProperty("complexId").GetInt32(), p.GetProperty("stationId").GetInt32())).ToList();
+            Assert.Equal(order.OrderBy(o => o.Item1).ThenBy(o => o.Item2), order);
+
+            // One elevator, at Times Sq: elevator is true exactly when the type is Elevator
+            var elevators = properties.Where(p => p.GetProperty("elevator").GetBoolean()).ToList();
+            var elevator = Assert.Single(elevators);
+            Assert.Equal("Elevator", elevator.GetProperty("type").GetString());
+            Assert.Equal(611, elevator.GetProperty("complexId").GetInt32());
+            Assert.All(properties.Except(elevators), p => Assert.NotEqual("Elevator", p.GetProperty("type").GetString()));
+
+            // One way in that is exit only
+            var exitOnly = Assert.Single(properties, p => !p.GetProperty("entry").GetBoolean());
+            Assert.True(exitOnly.GetProperty("exit").GetBoolean());
+
+            Assert.Equal(
+                ["1", "2", "3", "7", "A", "C", "E", "N", "Q", "R", "S", "W"],
+                properties.First(p => p.GetProperty("complexId").GetInt32() == 611).GetProperty("routes").EnumerateArray().Select(r => r.GetString()));
+        }
+
+        [Fact(DisplayName = "Subway API - an entrance that is entry only has exit false")]
+        public async Task Entrances_EntryOnly()
+        {
+            // Brighton Beach (55): an escalator that only goes in
+            using var response = await GetAsync("/api/v1/Subway/entrances?complexes=55");
+
+            using var document = await ReadJsonAsync(response);
+            var properties = document.RootElement.GetProperty("features").EnumerateArray()
+                .Select(f => f.GetProperty("properties"))
+                .ToList();
+
+            Assert.Equal(8, properties.Count);
+            var entryOnly = Assert.Single(properties, p => !p.GetProperty("exit").GetBoolean());
+            Assert.Equal("Escalator", entryOnly.GetProperty("type").GetString());
+            Assert.True(entryOnly.GetProperty("entry").GetBoolean());
+            Assert.False(entryOnly.GetProperty("elevator").GetBoolean());
+        }
+
+        [Fact(DisplayName = "Subway API - an unknown complex has no entrances; repeated ids count once")]
+        public async Task Entrances_UnknownAndRepeatedComplexes()
+        {
+            using var unknown = await GetAsync("/api/v1/Subway/entrances?complexes=99999");
+            using var repeated = await GetAsync("/api/v1/Subway/entrances?complexes=308,%20308");
+
+            Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+            using var unknownDocument = await ReadJsonAsync(unknown);
+            using var repeatedDocument = await ReadJsonAsync(repeated);
+            Assert.Equal(0, unknownDocument.RootElement.GetProperty("features").GetArrayLength());
+            Assert.Equal(3, repeatedDocument.RootElement.GetProperty("features").GetArrayLength());
+        }
+
+        [Theory(DisplayName = "Subway API - bad entrances input is a 400 that names the problem")]
+        [InlineData("/api/v1/Subway/entrances", "complexes", "exactly one of complexes")]
+        [InlineData("/api/v1/Subway/entrances?complexes=611&near=40.80,-73.96", "complexes", "exactly one of complexes")]
+        // A blank value is a missing one
+        [InlineData("/api/v1/Subway/entrances?complexes=", "complexes", "exactly one of complexes")]
+        [InlineData("/api/v1/Subway/entrances?near=", "complexes", "exactly one of complexes")]
+        [InlineData("/api/v1/Subway/entrances?complexes=,", "complexes", "one or more MTA complex ids")]
+        [InlineData("/api/v1/Subway/entrances?complexes=611,x", "complexes", "'x' is not an MTA complex id")]
+        [InlineData("/api/v1/Subway/entrances?complexes=0", "complexes", "'0' is not an MTA complex id")]
+        [InlineData("/api/v1/Subway/entrances?complexes=-5", "complexes", "'-5' is not an MTA complex id")]
+        [InlineData("/api/v1/Subway/entrances?complexes=611&radius=100", "radius", "radius goes with near")]
+        [InlineData("/api/v1/Subway/entrances?near=40.80", "near", "is not one lat,lon point")]
+        [InlineData("/api/v1/Subway/entrances?near=40.80,-73.96;40.81,-73.95", "near", "is not one lat,lon point")]
+        [InlineData("/api/v1/Subway/entrances?near=40.80,-200", "near", "is out of range")]
+        [InlineData("/api/v1/Subway/entrances?near=40.80,-73.96&radius=0.5", "radius", "1 to 1000")]
+        [InlineData("/api/v1/Subway/entrances?near=40.80,-73.96&radius=1001", "radius", "1 to 1000")]
+        [InlineData("/api/v1/Subway/entrances?near=40.80,-73.96&radius=NaN", "radius", "1 to 1000")]
+        [InlineData("/api/v1/Subway/entrances?near=40.80,-73.96&radius=wide", "radius", "not valid")]
+        public async Task Entrances_BadRequest(string uri, string field, string message)
+        {
+            await AssertBadRequest(uri, field, message);
+        }
+
+        [Fact(DisplayName = "FeatureService - the nearest entrance (the Subway shape) is an MTA 2024 entrance")]
+        public async Task FeatureService_NearestEntrance()
+        {
+            // The smoke check's lookup: Junction Blvd & Roosevelt Ave in NAD83
+            using var response = await GetAsync("/api/v1/FeatureService/geospatiallookup?X=1021192.94&Y=212550.02&Datum=Nad83&Type=Subway");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = await ReadJsonAsync(response);
+            Assert.Equal("Junction Blvd", document.RootElement.GetProperty("stopName").GetString());
+            Assert.Equal(451, document.RootElement.GetProperty("stationId").GetInt32());
+            Assert.Equal("7", document.RootElement.GetProperty("routes").GetString());
+            Assert.Equal("Stair", document.RootElement.GetProperty("entranceType").GetString());
+        }
+
+        [Fact(DisplayName = "Subway API - more than 300 complexes is a 400")]
+        public async Task Entrances_TooManyComplexes()
+        {
+            var complexes = string.Join(',', Enumerable.Range(1, 301));
+
+            await AssertBadRequest($"/api/v1/Subway/entrances?complexes={complexes}", "complexes", "the most is 300");
+        }
+
         private async Task AssertBadRequest(string uri, string field, string message)
         {
             using var response = await GetAsync(uri);

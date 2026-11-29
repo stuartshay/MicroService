@@ -17,9 +17,17 @@ namespace MicroService.Service.Mappings
 
             return new SubwayShape
             {
-                Line = src.Attributes["line"]?.ToString() ?? string.Empty,
-                Name = src.Attributes["name"]?.ToString() ?? string.Empty,
-                ObjectId = ParseInt(src, "objectid"),
+                StationId = ParseInt(src, "station_id"),
+                ComplexId = ParseInt(src, "complex_id"),
+                GtfsStopId = GetString(src, "gtfs_stop").Trim(),
+                StopName = GetString(src, "stop_name").Trim(),
+                Line = GetString(src, "line").Trim(),
+                Division = GetString(src, "division").Trim(),
+                Borough = GetString(src, "borough").Trim(),
+                Routes = GetString(src, "routes").Trim(),
+                EntranceType = GetString(src, "type").Trim(),
+                EntryAllowed = GetString(src, "entry").Trim(),
+                ExitAllowed = GetString(src, "exit").Trim(),
                 BoundingBox = MapBoundingBox(src.BoundingBox),
                 Geometry = src.Geometry,
             };

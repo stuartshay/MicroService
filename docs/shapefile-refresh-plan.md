@@ -43,7 +43,7 @@ Compared on 2026-11-01 against a fresh Open Data export
 | `NychaDevelopments` | `phvi-damg` | 302 → 216 | 3 |
 | `Parks` | `enfh-gkve` (Parks Properties) or `y6ja-fw4f` (planimetric) | 12,491 → 2,061 / 13,205 | 3 |
 | `ZipCodes` | `35j5-n34v` (ZIP Code Tabulation Areas) | 263 → 221 | 3 |
-| `Subway` | MTA `i9wp-a4ja` on data.ny.gov | 1,928 → 2,120 | 3 |
+| `Subway` | MTA `i9wp-a4ja` on data.ny.gov (Subway Entrances and Exits: 2024) | 1,928 → 2,120 | Done 2026-11-29 (`scripts/refresh-shapes.py Subway`) |
 | `SubwayServiceLines` | MTA `s692-irgq` on data.ny.gov | added 2026-11-20 with 29 | Current |
 | `NationalRegisterHistoricPlaces` | NYS SHPO `iisn-hnyv` on data.ny.gov (shapefile export) | 6,417 → 6,560 | 4 |
 | `Neighborhoods` (2010 NTAs) | retired; replaced by the 2020 NTAs | 195 | 4 |
@@ -102,9 +102,9 @@ Park West). Until this phase refreshes the file, add each new district with
   Sectors (new `nco_phase`, `sector_ind`; `phase`, `sct_text` and others gone);
   NYCHA Developments (302 → 216); Parks (Parks Properties `enfh-gkve` is the
   better source for "which park is this in"); ZIP codes (only the Census
-  tabulation areas remain, a different geography); Subway Entrances (MTA feed,
-  2,120 entrances). `Subway_Stations/` is in git, unread by any shape, and goes
-  with Subway Entrances.
+  tabulation areas remain, a different geography). Subway Entrances was refreshed
+  on 2026-11-29 (2,120 MTA entrances and exits, for `/api/v1/Subway/entrances`).
+  `Subway_Stations/` is in git, unread by any shape; the MTA's `Stations.csv` replaces it.
 - **Phase 4:** National Register points and Neighborhoods.
   - **National Register points:** the source is NYS SHPO's
     [National Register of Historic Places](https://data.ny.gov/d/iisn-hnyv) (`iisn-hnyv`,

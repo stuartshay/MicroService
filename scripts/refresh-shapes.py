@@ -2,17 +2,20 @@
 """Refresh shapes in files/ from their NYC Open Data datasets, and add new ones.
 
 Each shape is exported from its dataset as a WGS 84 shapefile
-(https://data.cityofnewyork.us/api/geospatial/<id>?method=export&format=Shapefile) and
+(https://data.cityofnewyork.us/api/geospatial/<id>?method=export&format=Shapefile, or the
+same export on data.ny.gov for the MTA's datasets) and
 written to the shape's folder under its configured base name, with a UTF-8 .cpg. Some
 exports are in NY State Plane feet (EPSG:2263) although their .prj says WGS 84; a shape
 that names its source projection is reprojected to WGS 84 (lon/lat). A shape
 can rename and convert the export's fields to the ones its mapping profile reads, and can
 keep the features the city's file no longer has (matched by a key field, marked kept=Yes),
-so lookups by that key still find them (owner decision, docs/map-layers-plan.md).
+so lookups by that key still find them (owner decision, docs/map-layers-plan.md). A shape
+can sort its rows, for an export that comes in no fixed order.
 
     pip install pyshp==2.3.1 pyproj==3.6.1
     python3 scripts/refresh-shapes.py --check                    # compare every shape, write nothing
     python3 scripts/refresh-shapes.py HistoricDistricts Libraries
+    python3 scripts/refresh-shapes.py Subway                     # MTA subway entrances and exits
 
 For each shape it prints the rows before and after and the keys added, dropped and kept.
 """
@@ -33,8 +36,10 @@ from typing import Callable
 import shapefile
 from pyproj import Transformer
 
-# Fetched over HTTPS from this host only
+# Fetched over HTTPS from these hosts only: NYC Open Data, and New York State's for the MTA
 DATASET_HOST = "data.cityofnewyork.us"
+STATE_DATASET_HOST = "data.ny.gov"
+DATASET_HOSTS = (DATASET_HOST, STATE_DATASET_HOST)
 EXPORT_PATH = "/api/geospatial/{id}?method=export&format=Shapefile"
 USER_AGENT = "MicroService-refresh-shapes (+https://github.com/stuartshay/MicroService)"
 FILES = Path(__file__).resolve().parent.parent / "files"
@@ -67,6 +72,11 @@ def whole(value) -> int | None:
     return None if result is None else int(round(result))
 
 
+def text(value) -> str:
+    """Text with the export's padding trimmed."""
+    return str(value if value is not None else "").strip()
+
+
 @dataclass(frozen=True)
 class Field:
     """A field written to the target file, read from an export field and converted."""
@@ -96,6 +106,10 @@ class Shape:
     keep_dropped: bool = False
     # The export's real projection when it isn't WGS 84 (its .prj can't be trusted)
     source_crs: str | None = None
+    # The open data portal the dataset is on
+    host: str = DATASET_HOST
+    # Fields (written names) to sort the rows by, for an export in no fixed order
+    order: tuple[str, ...] = ()
 
     @property
     def path(self) -> Path:
@@ -158,6 +172,32 @@ SHAPES: dict[str, Shape] = {
     "Greenstreets": Shape(dataset="mk9u-qu7i", target="Greenstreets/WGS84/Greenstreets", key="gispropnum"),
     "Libraries": Shape(dataset="feuq-due4", target="Libraries/WGS84/Libraries", key="name"),
     "PostOffices": Shape(dataset="bdha-6eqy", target="Post_Offices/WGS84/Post_Offices", key="name"),
+    # MTA Subway Entrances and Exits: 2024 (data.ny.gov i9wp-a4ja), one point per entrance or
+    # exit, served by FeatureService (Subway) and /api/v1/Subway/entrances. The export's field
+    # names are cut to 10 characters, so they are renamed; the rows are sorted by station and
+    # position, as the export's order changes from one download to the next.
+    "Subway": Shape(
+        dataset="i9wp-a4ja",
+        target="Subway_Entrances/Subway_Entrances",
+        host=STATE_DATASET_HOST,
+        fields=(
+            Field("station_id", "N", 9, 0, "station_id", whole),
+            Field("complex_id", "N", 9, 0, "complex_id", whole),
+            Field("gtfs_stop", "C", 254, 0, "gtfs_stop_", text),
+            Field("stop_name", "C", 254, 0, "stop_name", text),
+            Field("line", "C", 254, 0, "line", text),
+            Field("division", "C", 254, 0, "division", text),
+            Field("borough", "C", 254, 0, "borough", text),
+            Field("routes", "C", 254, 0, "daytime_ro", text),
+            Field("type", "C", 254, 0, "entrance_t", text),
+            Field("entry", "C", 254, 0, "entry_allo", text),
+            Field("exit", "C", 254, 0, "exit_allow", text),
+            Field("latitude", "N", 12, 7, "entrance_l", number),
+            Field("longitude", "N", 12, 7, "entrance_2", number),
+        ),
+        key="station_id",
+        order=("station_id", "latitude", "longitude", "type"),
+    ),
 }
 
 
@@ -196,8 +236,10 @@ def read_layer(path: Path) -> Layer:
     return layer
 
 
-def download(dataset: str) -> bytes:
-    connection = http.client.HTTPSConnection(DATASET_HOST, timeout=120)
+def download(dataset: str, host: str = DATASET_HOST) -> bytes:
+    if host not in DATASET_HOSTS:
+        raise ValueError(f"{dataset}: {host} is not an open data host this script uses")
+    connection = http.client.HTTPSConnection(host, timeout=120)
     try:
         connection.request("GET", EXPORT_PATH.format(id=dataset), headers={"User-Agent": USER_AGENT})
         response = connection.getresponse()
@@ -245,6 +287,20 @@ def convert(shape: Shape, export: Layer) -> Layer:
         for r in export.records
     ]
     return Layer([f.spec for f in shape.fields], export.shapes, records, export.shape_type, export.prj)
+
+
+def sort_rows(shape: Shape, layer: Layer) -> Layer:
+    """The layer's rows (shapes with their records) sorted by the shape's order fields."""
+    if not shape.order:
+        return layer
+    indexes = [layer.names.index(name) for name in shape.order]
+
+    def sort_key(row):
+        # None sorts first, then by value: a field holds one type (number or text)
+        return [(row[1][i] is not None, row[1][i] if row[1][i] is not None else 0) for i in indexes]
+
+    rows = sorted(zip(layer.shapes, layer.records), key=sort_key)
+    return Layer(layer.fields, [s for s, _ in rows], [r for _, r in rows], layer.shape_type, layer.prj)
 
 
 def merge_kept(shape: Shape, fresh: Layer, current: Layer | None) -> tuple[Layer, list[str]]:
@@ -303,11 +359,11 @@ def summary(name: str, shape: Shape, current: Layer | None, result: Layer, kept:
     return "\n".join(lines)
 
 
-def refresh(name: str, check: bool, fetch: Callable[[str], bytes] = download) -> str:
+def refresh(name: str, check: bool, fetch: Callable[[str, str], bytes] = download) -> str:
     shape = SHAPES[name]
-    export = read_export(fetch(shape.dataset))
+    export = read_export(fetch(shape.dataset, shape.host))
     current = read_layer(shape.path) if shape.path.with_suffix(".shp").exists() else None
-    result, kept = merge_kept(shape, convert(shape, export), current)
+    result, kept = merge_kept(shape, sort_rows(shape, convert(shape, export)), current)
     if not check:
         # A refreshed file keeps its own .prj; a new one takes the export's
         write_layer(shape.path, result, "" if current and current.prj else export.prj)
@@ -315,7 +371,7 @@ def refresh(name: str, check: bool, fetch: Callable[[str], bytes] = download) ->
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Refresh shapes in files/ from NYC Open Data.")
+    parser = argparse.ArgumentParser(description="Refresh shapes in files/ from NYC Open Data and data.ny.gov.")
     parser.add_argument("shapes", nargs="*", metavar="SHAPE",
                         help=f"shapes to refresh (default: all): {', '.join(SHAPES)}")
     parser.add_argument("--check", action="store_true", help="compare only; write nothing")

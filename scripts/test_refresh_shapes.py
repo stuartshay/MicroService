@@ -89,6 +89,63 @@ class KeepTest(unittest.TestCase):
         self.assertEqual(rs.merge_kept(plain, fresh, layer(self.fields, [["LP-2", "Two"]]))[1], [])
 
 
+class SortTest(unittest.TestCase):
+    def test_rows_are_sorted_with_their_shapes(self):
+        shape = rs.Shape(dataset="x", target="t", order=("station_id", "type"))
+        rows = layer([["station_id", "N", 9, 0], ["type", "C", 9, 0]],
+                     [[2, "Stair"], [1, "Stair"], [1, "Elevator"], [None, "Ramp"]])
+        result = rs.sort_rows(shape, rows)
+        self.assertEqual(result.records, [[None, "Ramp"], [1, "Elevator"], [1, "Stair"], [2, "Stair"]])
+        # Each record keeps its point: the input had row i at (i, i)
+        self.assertEqual([s.points[0][0] for s in result.shapes], [3.0, 2.0, 1.0, 0.0])
+
+    def test_without_an_order_the_layer_is_left_as_it_is(self):
+        rows = layer([["k", "C", 1, 0]], [["b"], ["a"]])
+        self.assertIs(rs.sort_rows(rs.Shape(dataset="x", target="t"), rows), rows)
+
+
+class SubwayEntrancesTest(unittest.TestCase):
+    """The MTA entrances (data.ny.gov i9wp-a4ja): the export's cut field names are renamed."""
+
+    export_fields = [["division", "C", 254, 0], ["line", "C", 254, 0], ["borough", "C", 254, 0],
+                     ["stop_name", "C", 254, 0], ["complex_id", "C", 254, 0], ["constituen", "C", 254, 0],
+                     ["station_id", "C", 254, 0], ["gtfs_stop_", "C", 254, 0], ["daytime_ro", "C", 254, 0],
+                     ["entrance_t", "C", 254, 0], ["entry_allo", "C", 254, 0], ["exit_allow", "C", 254, 0],
+                     ["entrance_l", "N", 33, 31], ["entrance_2", "N", 33, 31]]
+
+    def test_is_fetched_from_data_ny_gov(self):
+        self.assertEqual(rs.SHAPES["Subway"].host, "data.ny.gov")
+        self.assertEqual(rs.SHAPES["Subway"].dataset, "i9wp-a4ja")
+
+    def test_fields_are_renamed_and_ids_are_numbers(self):
+        shape = rs.SHAPES["Subway"]
+        export = layer(self.export_fields, [[
+            "IRT", "Broadway - 7Av", "M", "Cathedral Pkwy (110 St)", "308", "Cathedral Pkwy (110 St)",
+            "308", "118", "1", "Elevator", "YES", "NO", 40.8042714, -73.966413]])
+        result = rs.sort_rows(shape, rs.convert(shape, export))
+        self.assertEqual([f[0] for f in result.fields], [
+            "station_id", "complex_id", "gtfs_stop", "stop_name", "line", "division", "borough",
+            "routes", "type", "entry", "exit", "latitude", "longitude"])
+        self.assertEqual(result.records, [[
+            308, 308, "118", "Cathedral Pkwy (110 St)", "Broadway - 7Av", "IRT", "M", "1",
+            "Elevator", "YES", "NO", 40.8042714, -73.966413]])
+
+    def test_refresh_asks_for_the_dataset_on_its_host(self):
+        asked = []
+
+        def fetch(dataset, host):
+            asked.append((dataset, host))
+            raise RuntimeError("stop")
+
+        with self.assertRaises(RuntimeError):
+            rs.refresh("Subway", check=True, fetch=fetch)
+        self.assertEqual(asked, [("i9wp-a4ja", "data.ny.gov")])
+
+    def test_download_refuses_another_host(self):
+        with self.assertRaises(ValueError):
+            rs.download("i9wp-a4ja", "example.com")
+
+
 class WriteTest(unittest.TestCase):
     def test_text_fields_are_as_wide_as_their_longest_value(self):
         specs = rs.compact([["name", "C", 254, 0], ["n", "N", 10, 0]], [["Café", 1], ["ab", 2]])
@@ -98,6 +155,7 @@ class WriteTest(unittest.TestCase):
         for name, shape in rs.SHAPES.items():
             self.assertRegex(shape.dataset, r"^[a-z0-9]{4}-[a-z0-9]{4}$", name)
             self.assertTrue(shape.target.endswith(Path(shape.target).name), name)
+            self.assertIn(shape.host, rs.DATASET_HOSTS, name)
 
     def test_unknown_shape_is_refused(self):
         with self.assertRaises(SystemExit):
