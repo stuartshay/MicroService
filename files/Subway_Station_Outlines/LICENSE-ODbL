@@ -1,0 +1,20 @@
+Subway station outlines: OpenStreetMap data, under the Open Database License (ODbL) 1.0
+
+outlines.geojson in this folder holds map data © OpenStreetMap contributors, available under
+the Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+(summary: https://opendatacommons.org/licenses/odbl/summary/). See
+https://www.openstreetmap.org/copyright.
+
+This extract is a derived database: scripts/refresh-outlines.py runs the Overpass query in
+outlines.overpassql (in this folder) and keeps NYC Subway platform areas, station buildings, and
+closed stations with their track, each tied to an MTA station complex id. The extract is
+published under the ODbL 1.0 as well. Anyone may copy, distribute and adapt it, provided they
+credit "© OpenStreetMap contributors", keep it under the ODbL (share alike), and keep it open.
+
+A map or other produced work that shows these outlines must credit "© OpenStreetMap
+contributors". The API serves that credit with the data: every feature's attribution property
+and the response's top-level attribution member.
+
+The extract is kept apart from the MTA's data (Subway_Entrances, Subway_Station_Locations and
+the other MTA files under files/) and is never merged into it. The complex ids it carries are
+references to the MTA's Stations.csv, not copies of MTA data.

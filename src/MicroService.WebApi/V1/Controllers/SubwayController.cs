@@ -9,7 +9,7 @@ namespace MicroService.WebApi.V1.Controllers
 {
     /// <summary>
     ///  Subway Controller: the MTA's subway services, their lines for a map, the stations near a set of points,
-    ///  and the stations' entrances
+    ///  the stations' entrances, and their outlines from OpenStreetMap
     /// </summary>
     [ApiController]
     [ApiVersion("1.0")]
@@ -25,17 +25,21 @@ namespace MicroService.WebApi.V1.Controllers
 
         private readonly SubwayEntranceService _entrances;
 
+        private readonly SubwayOutlineService _outlines;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="SubwayController"/> class.
         /// </summary>
         /// <param name="routes"></param>
         /// <param name="stations"></param>
         /// <param name="entrances"></param>
-        public SubwayController(SubwayRouteService routes, SubwayStationLookupService stations, SubwayEntranceService entrances)
+        /// <param name="outlines"></param>
+        public SubwayController(SubwayRouteService routes, SubwayStationLookupService stations, SubwayEntranceService entrances, SubwayOutlineService outlines)
         {
             _routes = routes;
             _stations = stations;
             _entrances = entrances;
+            _outlines = outlines;
         }
 
         /// <summary>
@@ -188,6 +192,66 @@ namespace MicroService.WebApi.V1.Controllers
             [FromQuery] string? near = null,
             [FromQuery] double? radius = null)
         {
+            return ComplexesOrNear(
+                complexes,
+                near,
+                radius,
+                new NearLimits(SubwayEntranceService.DefaultRadiusMetres, SubwayEntranceService.MinRadiusMetres, SubwayEntranceService.MaxRadiusMetres),
+                _entrances.GetByComplexesGeoJson,
+                _entrances.GetNearGeoJson);
+        }
+
+        /// <summary>
+        ///  Get Subway Station Outlines
+        /// </summary>
+        /// <remarks>
+        /// Station outlines from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0) as GeoJSON in WGS84.
+        /// Give exactly one of complexes and near. With complexes: the platform areas and station buildings
+        /// tied to those MTA complexes, by complex. With near: every outline whose geometry comes within the
+        /// radius of the point, nearest first, including the closed stations (kind closedStation, a point) and
+        /// their track (kind track, a line), which have no complex.
+        ///
+        /// Each feature has the properties kind (platform, building, track or closedStation), name, level (the
+        /// OSM level, a number or null), complexId (the MTA complex, or null), osmId (e.g. way/907577713),
+        /// wikidata (closed stations and their track only), source ("OpenStreetMap") and attribution; the
+        /// collection also has attribution and license. A map that draws them must show
+        /// "© OpenStreetMap contributors". Platforms are polygons or multipolygons, buildings too.
+        /// Examples: <c>GET /api/v1/Subway/outlines?complexes=611,612</c> and
+        /// <c>GET /api/v1/Subway/outlines?near=40.7126,-74.0067&amp;radius=60</c>
+        /// </remarks>
+        /// <param name="complexes">Comma-separated MTA complex ids (the stations endpoint's complexId), at most 300.</param>
+        /// <param name="near">One point as lat,lon in decimal degrees.</param>
+        /// <param name="radius">With near: the search radius in metres, 1 to 1000. Default 150.</param>
+        /// <returns>A GeoJSON FeatureCollection</returns>
+        [HttpGet("outlines", Name = "GetSubwayOutlines")]
+        [Produces("application/geo+json")]
+        [ProducesResponseType(typeof(FeatureCollection), StatusCodes.Status200OK, Description = "The outlines")]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        public IActionResult GetOutlines(
+            [FromQuery] string? complexes = null,
+            [FromQuery] string? near = null,
+            [FromQuery] double? radius = null)
+        {
+            return ComplexesOrNear(
+                complexes,
+                near,
+                radius,
+                new NearLimits(SubwayOutlineService.DefaultRadiusMetres, SubwayOutlineService.MinRadiusMetres, SubwayOutlineService.MaxRadiusMetres),
+                _outlines.GetByComplexesGeoJson,
+                _outlines.GetNearGeoJson);
+        }
+
+        /// <summary>
+        /// GeoJSON for exactly one of complexes and near, cacheable; a 400 for bad input.
+        /// </summary>
+        private IActionResult ComplexesOrNear(
+            string? complexes,
+            string? near,
+            double? radius,
+            NearLimits limits,
+            Func<IReadOnlyCollection<int>, string> byComplexes,
+            Func<double, double, double, string> byNear)
+        {
             if ((complexes is null) == (near is null))
             {
                 ModelState.AddModelError(nameof(complexes), "Give exactly one of complexes (MTA complex ids, e.g. complexes=611,612) and near (lat,lon, e.g. near=40.803889,-73.966944).");
@@ -195,8 +259,8 @@ namespace MicroService.WebApi.V1.Controllers
             }
 
             var geoJson = complexes is not null
-                ? EntrancesOfComplexes(complexes, radius)
-                : EntrancesNear(near, radius);
+                ? OfComplexes(complexes, radius, byComplexes)
+                : Near(near, radius, limits, byNear);
 
             if (geoJson is null)
             {
@@ -208,9 +272,9 @@ namespace MicroService.WebApi.V1.Controllers
         }
 
         /// <summary>
-        /// The entrances of the complexes as GeoJSON, or null with model errors for bad input.
+        /// The GeoJSON of the complexes, or null with model errors for bad input.
         /// </summary>
-        private string? EntrancesOfComplexes(string complexes, double? radius)
+        private string? OfComplexes(string complexes, double? radius, Func<IReadOnlyCollection<int>, string> byComplexes)
         {
             if (radius is not null)
             {
@@ -222,28 +286,26 @@ namespace MicroService.WebApi.V1.Controllers
                 ModelState.AddModelError(nameof(complexes), error);
             }
 
-            return ModelState.IsValid ? _entrances.GetByComplexesGeoJson(ids) : null;
+            return ModelState.IsValid ? byComplexes(ids) : null;
         }
 
         /// <summary>
-        /// The entrances near the point as GeoJSON, or null with model errors for bad input.
+        /// The GeoJSON near the point, or null with model errors for bad input.
         /// </summary>
-        private string? EntrancesNear(string? near, double? radius)
+        private string? Near(string? near, double? radius, NearLimits limits, Func<double, double, double, string> byNear)
         {
             if (!SubwayEntranceService.TryParsePoint(near, out var latitude, out var longitude, out var error))
             {
                 ModelState.AddModelError(nameof(near), error);
             }
 
-            var radiusMetres = radius ?? SubwayEntranceService.DefaultRadiusMetres;
-            if (!double.IsFinite(radiusMetres)
-                || radiusMetres < SubwayEntranceService.MinRadiusMetres
-                || radiusMetres > SubwayEntranceService.MaxRadiusMetres)
+            var radiusMetres = radius ?? limits.Default;
+            if (!double.IsFinite(radiusMetres) || radiusMetres < limits.Min || radiusMetres > limits.Max)
             {
-                ModelState.AddModelError(nameof(radius), $"radius is in metres, {SubwayEntranceService.MinRadiusMetres} to {SubwayEntranceService.MaxRadiusMetres}.");
+                ModelState.AddModelError(nameof(radius), $"radius is in metres, {limits.Min} to {limits.Max}.");
             }
 
-            return ModelState.IsValid ? _entrances.GetNearGeoJson(latitude, longitude, radiusMetres) : null;
+            return ModelState.IsValid ? byNear(latitude, longitude, radiusMetres) : null;
         }
 
         /// <summary>
@@ -291,6 +353,11 @@ namespace MicroService.WebApi.V1.Controllers
 
             return hasStations && ModelState.IsValid ? new SubwayStretch(points, radiusMetres, stubMetres) : null;
         }
+
+        /// <summary>
+        /// A near search's radius in metres: the default and the allowed range.
+        /// </summary>
+        private sealed record NearLimits(double Default, double Min, double Max);
 
         private static bool TryParseBorough(string value, out Borough borough)
         {
