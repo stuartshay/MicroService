@@ -141,6 +141,28 @@ class SubwayEntrancesTest(unittest.TestCase):
             rs.refresh("Subway", check=True, fetch=fetch)
         self.assertEqual(asked, [("i9wp-a4ja", "data.ny.gov")])
 
+    def test_station_and_complex_ids_follow_the_station_list(self):
+        fields = [["station_id", "N", 9, 0], ["complex_id", "N", 9, 0], ["gtfs_stop", "C", 254, 0],
+                  ["stop_name", "C", 254, 0]]
+        stations = [(456, 456, "712", "61 St-Woodside"), (28, 28, "R32", "Union St"),
+                    (283, 283, "G26", "Greenpoint Av"), (151, 151, "D13", "145 St"),
+                    (117, 602, "L03", "14 St-Union Sq"), (15, 602, "R20", "14 St-Union Sq")]
+        rows = layer(fields, [
+            [456, 457, "712", "61 St-Woodside"],   # wrong complex: the station's
+            [28, 283, "G26", "Greenpoint Av"],      # another station's id: the GTFS stop's
+            [151, 151, "A12; D13", "145 St"],       # right already, the second stop id is listed
+            [117, 602, "R20", "14 St-Union Sq"],    # its own name: keeps its station
+            [999, 5, "X99", "Nowhere"],             # in neither: as it is
+        ])
+        result, fixes = rs.subway_station_ids(rows, stations)
+        self.assertEqual([r[:2] for r in result.records], [[456, 456], [283, 283], [151, 151], [117, 602], [999, 5]])
+        self.assertEqual(len(fixes), 2)
+        self.assertIn("61 St-Woodside (712): station 456 complex 457 -> station 456 complex 456", fixes)
+
+    def test_reads_the_repository_station_list(self):
+        stations = rs.read_stations()
+        self.assertIn((1, 1, "R01", "Astoria-Ditmars Blvd"), stations)
+
     def test_download_refuses_another_host(self):
         with self.assertRaises(ValueError):
             rs.download("i9wp-a4ja", "example.com")

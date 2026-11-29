@@ -379,6 +379,23 @@ namespace MicroService.Test.Controllers
             Assert.False(entryOnly.GetProperty("elevator").GetBoolean());
         }
 
+        [Fact(DisplayName = "Subway API - a complex has its stations' entrances only (61 St-Woodside, elevator included)")]
+        public async Task Entrances_WoodsideComplex()
+        {
+            using var woodside = await GetAsync("/api/v1/Subway/entrances?complexes=456");
+            using var fiftySecond = await GetAsync("/api/v1/Subway/entrances?complexes=457");
+
+            using var woodsideDocument = await ReadJsonAsync(woodside);
+            using var fiftySecondDocument = await ReadJsonAsync(fiftySecond);
+            var woodsideProperties = woodsideDocument.RootElement.GetProperty("features").EnumerateArray().Select(f => f.GetProperty("properties")).ToList();
+            var fiftySecondNames = fiftySecondDocument.RootElement.GetProperty("features").EnumerateArray()
+                .Select(f => f.GetProperty("properties").GetProperty("stopName").GetString()).Distinct();
+
+            Assert.All(woodsideProperties, p => Assert.Equal("61 St-Woodside", p.GetProperty("stopName").GetString()));
+            Assert.Contains(woodsideProperties, p => p.GetProperty("elevator").GetBoolean());
+            Assert.Equal(["52 St"], fiftySecondNames);
+        }
+
         [Fact(DisplayName = "Subway API - an unknown complex has no entrances; repeated ids count once")]
         public async Task Entrances_UnknownAndRepeatedComplexes()
         {

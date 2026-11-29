@@ -23,6 +23,7 @@ For each shape it prints the rows before and after and the keys added, dropped a
 from __future__ import annotations
 
 import argparse
+import csv
 import http.client
 import io
 import sys
@@ -43,6 +44,8 @@ DATASET_HOSTS = (DATASET_HOST, STATE_DATASET_HOST)
 EXPORT_PATH = "/api/geospatial/{id}?method=export&format=Shapefile"
 USER_AGENT = "MicroService-refresh-shapes (+https://github.com/stuartshay/MicroService)"
 FILES = Path(__file__).resolve().parent.parent / "files"
+# The MTA station list the entrances' station and complex ids are checked against
+STATIONS_CSV = FILES / "Subway_Station_Locations" / "Stations.csv"
 KEPT_FIELD = ["kept", "C", 3, 0]
 
 
@@ -110,6 +113,8 @@ class Shape:
     host: str = DATASET_HOST
     # Fields (written names) to sort the rows by, for an export in no fixed order
     order: tuple[str, ...] = ()
+    # Corrects the converted rows; returns the layer and a line per correction
+    reconcile: Callable[[Layer], tuple[Layer, list[str]]] | None = None
 
     @property
     def path(self) -> Path:
@@ -118,6 +123,51 @@ class Shape:
 
 def _text(name: str, source: str | None = None) -> Field:
     return Field(name, "C", 254, 0, source or name)
+
+
+def read_stations(path: Path = STATIONS_CSV) -> list[tuple[int, int, str, str]]:
+    """The MTA station list: (station id, complex id, GTFS stop id, stop name) per station."""
+    with path.open(encoding="utf-8", newline="") as file:
+        return [
+            (int(row["Station ID"]), int(row["Complex ID"]), row["GTFS Stop ID"].strip(), row["Stop Name"].strip())
+            for row in csv.DictReader(file)
+        ]
+
+
+def subway_station_ids(layer: Layer, stations: list[tuple[int, int, str, str]] | None = None) -> tuple[Layer, list[str]]:
+    """Each entrance's station and complex id checked against the MTA station list.
+
+    The entrances export has some ids that disagree with its own stop name and GTFS stop id and
+    with the station list (2024 export: five 61 St-Woodside entrances in complexes 457-461, a
+    Greenpoint Av entrance with Union St's station id), so a complexes= lookup would miss them or
+    find them under another station. An entrance keeps its station id when the station list gives
+    that station its stop name; otherwise the first of its GTFS stop ids ("A12; D13") the list has
+    decides. The complex id is then the station's. An entrance neither finds keeps its own ids.
+    """
+    stations = read_stations() if stations is None else stations
+    by_id = {s[0]: s for s in stations}
+    by_stop = {s[2]: s for s in stations}
+    station_index = layer.names.index("station_id")
+    complex_index = layer.names.index("complex_id")
+    stop_index = layer.names.index("gtfs_stop")
+    name_index = layer.names.index("stop_name")
+    def station_for(record: list) -> tuple[int, int, str, str] | None:
+        own = by_id.get(record[station_index])
+        if own and own[3] == str(record[name_index]).strip():
+            return own
+        stops = [stop.strip() for stop in str(record[stop_index]).split(";")]
+        return next((by_stop[stop] for stop in stops if stop in by_stop), own)
+
+    records, fixes = [], []
+    for record in layer.records:
+        record = list(record)
+        match = station_for(record)
+        if match and (record[station_index], record[complex_index]) != match[:2]:
+            fixes.append(f"{record[name_index]} ({record[stop_index]}): station {record[station_index]} "
+                         f"complex {record[complex_index]} -> station {match[0]} complex {match[1]}")
+            record[station_index], record[complex_index] = match[0], match[1]
+        records.append(record)
+    return Layer(layer.fields, layer.shapes, records, layer.shape_type, layer.prj), fixes
 
 
 LANDMARK_DATES = (
@@ -197,6 +247,7 @@ SHAPES: dict[str, Shape] = {
         ),
         key="station_id",
         order=("station_id", "latitude", "longitude", "type"),
+        reconcile=subway_station_ids,
     ),
 }
 
@@ -345,7 +396,8 @@ def write_layer(path: Path, layer: Layer, prj: str) -> None:
         path.with_suffix(".prj").write_text(prj, encoding="utf-8")
 
 
-def summary(name: str, shape: Shape, current: Layer | None, result: Layer, kept: list[str]) -> str:
+def summary(name: str, shape: Shape, current: Layer | None, result: Layer, kept: list[str],
+            fixes: list[str] | None = None) -> str:
     before = set(current.keys(shape.key)) if current and shape.key in current.names else set()
     after = set(result.keys(shape.key))
     lines = [f"{name}: {len(current.records) if current else 0} -> {len(result.records)} rows ({shape.dataset})"]
@@ -356,6 +408,9 @@ def summary(name: str, shape: Shape, current: Layer | None, result: Layer, kept:
         lines.append(f"  dropped {len(dropped)}: {', '.join(dropped[:20])}")
     if kept:
         lines.append(f"  kept {len(kept)}: {', '.join(kept)}")
+    if fixes:
+        lines.append(f"  corrected {len(fixes)}:")
+        lines.extend(f"    {fix}" for fix in fixes)
     return "\n".join(lines)
 
 
@@ -363,11 +418,15 @@ def refresh(name: str, check: bool, fetch: Callable[[str, str], bytes] = downloa
     shape = SHAPES[name]
     export = read_export(fetch(shape.dataset, shape.host))
     current = read_layer(shape.path) if shape.path.with_suffix(".shp").exists() else None
-    result, kept = merge_kept(shape, sort_rows(shape, convert(shape, export)), current)
+    converted = convert(shape, export)
+    fixes: list[str] = []
+    if shape.reconcile:
+        converted, fixes = shape.reconcile(converted)
+    result, kept = merge_kept(shape, sort_rows(shape, converted), current)
     if not check:
         # A refreshed file keeps its own .prj; a new one takes the export's
         write_layer(shape.path, result, "" if current and current.prj else export.prj)
-    return summary(name, shape, current, result, kept)
+    return summary(name, shape, current, result, kept, fixes)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:

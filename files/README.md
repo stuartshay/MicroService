@@ -50,6 +50,9 @@ Text is UTF-8 (each written file has a `.cpg`). The subway entrances' fields are
 from the export's 10-character cuts (`station_id`, `complex_id`, `gtfs_stop`, `stop_name`,
 `line`, `division`, `borough`, `routes`, `type`, `entry`, `exit`, `latitude`, `longitude`)
 and the rows sorted by station and position, as the export's order changes between downloads.
+Each entrance's station and complex ids are checked against `Stations.csv` (by station id and
+name, else by GTFS stop id): the 2024 export has 12 strays, such as five 61 St-Woodside
+entrances in complexes 457-461, and the script prints each one it corrects.
 
 The 2014 ZIP file isn't refreshed, so codes the Postal Service has since retired are
 replaced in its `.dbf` by `scripts/fix-zip-codes.py` (the outline stays): 10048, the

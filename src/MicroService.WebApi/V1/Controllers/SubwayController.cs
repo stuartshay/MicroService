@@ -188,39 +188,51 @@ namespace MicroService.WebApi.V1.Controllers
             [FromQuery] string? near = null,
             [FromQuery] double? radius = null)
         {
-            var hasComplexes = complexes is not null;
-            var hasNear = near is not null;
-
-            if (hasComplexes == hasNear)
+            if ((complexes is null) == (near is null))
             {
                 ModelState.AddModelError(nameof(complexes), "Give exactly one of complexes (MTA complex ids, e.g. complexes=611,612) and near (lat,lon, e.g. near=40.803889,-73.966944).");
                 return ValidationProblem(ModelState);
             }
 
-            if (hasComplexes)
+            var geoJson = complexes is not null
+                ? EntrancesOfComplexes(complexes, radius)
+                : EntrancesNear(near, radius);
+
+            if (geoJson is null)
             {
-                if (radius is not null)
-                {
-                    ModelState.AddModelError(nameof(radius), "radius goes with near, not with complexes.");
-                }
-
-                if (!SubwayEntranceService.TryParseComplexes(complexes, out var ids, out var complexesError))
-                {
-                    ModelState.AddModelError(nameof(complexes), complexesError);
-                }
-
-                if (!ModelState.IsValid)
-                {
-                    return ValidationProblem(ModelState);
-                }
-
-                Response.Headers.CacheControl = CacheControl;
-                return Content(_entrances.GetByComplexesGeoJson(ids), "application/geo+json");
+                return ValidationProblem(ModelState);
             }
 
-            if (!SubwayEntranceService.TryParsePoint(near, out var latitude, out var longitude, out var nearError))
+            Response.Headers.CacheControl = CacheControl;
+            return Content(geoJson, "application/geo+json");
+        }
+
+        /// <summary>
+        /// The entrances of the complexes as GeoJSON, or null with model errors for bad input.
+        /// </summary>
+        private string? EntrancesOfComplexes(string complexes, double? radius)
+        {
+            if (radius is not null)
             {
-                ModelState.AddModelError(nameof(near), nearError);
+                ModelState.AddModelError(nameof(radius), "radius goes with near, not with complexes.");
+            }
+
+            if (!SubwayEntranceService.TryParseComplexes(complexes, out var ids, out var error))
+            {
+                ModelState.AddModelError(nameof(complexes), error);
+            }
+
+            return ModelState.IsValid ? _entrances.GetByComplexesGeoJson(ids) : null;
+        }
+
+        /// <summary>
+        /// The entrances near the point as GeoJSON, or null with model errors for bad input.
+        /// </summary>
+        private string? EntrancesNear(string? near, double? radius)
+        {
+            if (!SubwayEntranceService.TryParsePoint(near, out var latitude, out var longitude, out var error))
+            {
+                ModelState.AddModelError(nameof(near), error);
             }
 
             var radiusMetres = radius ?? SubwayEntranceService.DefaultRadiusMetres;
@@ -231,13 +243,7 @@ namespace MicroService.WebApi.V1.Controllers
                 ModelState.AddModelError(nameof(radius), $"radius is in metres, {SubwayEntranceService.MinRadiusMetres} to {SubwayEntranceService.MaxRadiusMetres}.");
             }
 
-            if (!ModelState.IsValid)
-            {
-                return ValidationProblem(ModelState);
-            }
-
-            Response.Headers.CacheControl = CacheControl;
-            return Content(_entrances.GetNearGeoJson(latitude, longitude, radiusMetres), "application/geo+json");
+            return ModelState.IsValid ? _entrances.GetNearGeoJson(latitude, longitude, radiusMetres) : null;
         }
 
         /// <summary>

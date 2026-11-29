@@ -1,6 +1,8 @@
 using MicroService.Service.Interfaces;
 using MicroService.Service.Models;
 using MicroService.Service.Models.Enum.Attributes;
+using MicroService.Service.Models.FlatFileModels;
+using MicroService.Service.Services.FlatFileService;
 using MicroService.Test.Fixture;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
@@ -143,6 +145,39 @@ namespace MicroService.Test.Integration
             Assert.Equal(3, typedSut.Count);
             Assert.All(typedSut, feature => Assert.Equal(308, feature.Attributes["ComplexId"]));
             Assert.All(typedSut, feature => Assert.Equal("1", feature.Attributes["Routes"]));
+        }
+
+        [Fact(DisplayName = "Every entrance's station is in Stations.csv, with the same complex")]
+        public void Entrances_Match_The_Station_List()
+        {
+            // complexes= on /api/v1/Subway/entrances takes the stations endpoint's complexId, so each
+            // entrance must carry its station's complex (refresh-shapes.py corrects the export's strays)
+            // A station with two GTFS stops (145 St: A12 and D13) has a row for each, in one complex
+            var stations = new StationFlatFileService(RepositoryFiles.Options()).GetAll()
+                .Cast<StationFlatFile>()
+                .GroupBy(s => s.StationId)
+                .ToDictionary(g => g.Key, g => g.First());
+
+            var entrances = _service.GetFeatureList().ToList();
+
+            Assert.Equal(2120, entrances.Count);
+            Assert.All(entrances, entrance =>
+            {
+                Assert.True(stations.TryGetValue(entrance.StationId, out var station), $"station {entrance.StationId} is not in Stations.csv");
+                Assert.Equal(station!.ComplexId, entrance.ComplexId);
+            });
+        }
+
+        [Fact(DisplayName = "61 St-Woodside's entrances, its elevator too, are in its own complex")]
+        public void Woodside_Entrances_Are_In_Its_Complex()
+        {
+            // The export put five of them in complexes 457-461
+            var woodside = _service.GetFeatureList().Where(e => e.StopName == "61 St-Woodside").ToList();
+
+            Assert.NotEmpty(woodside);
+            Assert.All(woodside, e => Assert.Equal(456, e.ComplexId));
+            Assert.Contains(woodside, e => e.EntranceType == "Elevator");
+            Assert.DoesNotContain(_service.GetFeatureList(), e => e.ComplexId == 457 && e.StopName != "52 St");
         }
 
         [Fact]
