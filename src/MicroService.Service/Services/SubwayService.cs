@@ -26,27 +26,20 @@ namespace MicroService.Service.Services
             // The entrances are WGS84, so a NAD83 request is converted and a WGS84 one is used as is
             var point = ToShapePoint(x, y, datum);
 
-            var features = GetFeatures();
-            var subwayStops = new List<SubwayShape>(features.Count);
+            // The nearest entrance; the distance is in the shape's units (degrees)
+            var nearest = GetFeatures()
+                .Select(f => (Feature: f, Distance: f.Geometry.Distance(point)))
+                .OrderBy(x => x.Distance)
+                .FirstOrDefault();
 
-            foreach (var f in features)
+            if (nearest.Feature is null)
             {
-                var distance = f.Geometry.Distance(point);
-                var model = new SubwayShape
-                {
-                    Line = f.Attributes["line"].ToString() ?? string.Empty,
-                    Name = f.Attributes["name"].ToString() ?? string.Empty,
-                    ObjectId = int.Parse(f.Attributes["objectid"].ToString() ?? string.Empty),
-                    Distance = distance,
-                };
-
-                subwayStops.Add(model);
+                return null;
             }
 
-            var orderedStops = subwayStops.OrderBy(x => x.Distance);
-            var nearest = orderedStops.FirstOrDefault();
-
-            return nearest;
+            var model = MapFeature(nearest.Feature);
+            model.Distance = nearest.Distance;
+            return model;
         }
 
         public FeatureCollection GetFeatureCollection(List<KeyValuePair<string, object>> attributes)

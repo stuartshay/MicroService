@@ -31,7 +31,7 @@ in the refresh plan's inventory on 2026-11-01.
 | `NychaDevelopments` | `NYCHA_Developments/NYCHA_Developments` | NAD83 | `phvi-damg` |
 | `Parks` | `Park/PARK` | NAD83 | `enfh-gkve` (Parks Properties) or `y6ja-fw4f` (planimetric open space) |
 | `ScenicLandmarks` | `Scenic_Landmarks/WGS84/Scenic_Landmarks` | WGS84 | `qexa-qpj6` (map view `gi7d-8gt5`), refreshed 2026-11-22: 8 from the city and 3 kept |
-| `Subway` | `Subway_Entrances/Subway_Entrances` | WGS84 | MTA `i9wp-a4ja` on data.ny.gov |
+| `Subway` | `Subway_Entrances/Subway_Entrances` | WGS84 | MTA `i9wp-a4ja` on data.ny.gov (Subway Entrances and Exits: 2024), 2,120 entrances and exits, refreshed 2026-11-29; also served by `/api/v1/Subway/entrances` |
 | `SubwayServiceLines` | `Subway_Service_Lines/Subway_Service_Lines` | WGS84 | MTA `s692-irgq` on data.ny.gov (Subway Service Lines, exported 2026-11-20) |
 | `ZipCodes` | `Zip_Codes/ZIP_CODE_040114` | NAD83 | 2014 ZIP boundaries; Open Data now has only ZIP Code Tabulation Areas (`35j5-n34v`) |
 | `PrivatelyOwnedPublicSpaces` | `Privately_Owned_Public_Spaces/WGS84/POPS` | WGS84 | `rvih-nhyn` (map view `qeta-4kqg`), 392 building points, added 2026-11-22 |
@@ -39,13 +39,20 @@ in the refresh plan's inventory on 2026-11-01.
 | `Libraries` | `Libraries/WGS84/Libraries` | WGS84 | `feuq-due4` (map view `p4pf-fyc4`), 216, data last updated 2016, added 2026-11-22 |
 | `PostOffices` | `Post_Offices/WGS84/Post_Offices` | WGS84 | `bdha-6eqy` (map view `gpxw-bq7a`), 230, data last updated 2014, added 2026-11-22 |
 
-`scripts/refresh-shapes.py` refreshes the borough, Historic Districts, Scenic Landmarks and
-the four map layer shapes from their Open Data exports (`--check` compares without writing),
+`scripts/refresh-shapes.py` refreshes the borough, Historic Districts, Scenic Landmarks,
+the four map layer shapes and the subway entrances (`Subway`, from data.ny.gov) from their
+Open Data exports (`--check` compares without writing),
 for the [map layers plan](../docs/archive/map-layers-plan-2026-11.md). Historic Districts and Scenic
 Landmarks export in NY State Plane feet although their `.prj` says WGS 84, so the script
 reprojects them; it keeps the features the city's file no longer has (owner decision,
 2026-11-22), marked `kept` = `Yes`, so CoreDataStore's LP number lookups still find them.
-Text is UTF-8 (each written file has a `.cpg`).
+Text is UTF-8 (each written file has a `.cpg`). The subway entrances' fields are renamed
+from the export's 10-character cuts (`station_id`, `complex_id`, `gtfs_stop`, `stop_name`,
+`line`, `division`, `borough`, `routes`, `type`, `entry`, `exit`, `latitude`, `longitude`)
+and the rows sorted by station and position, as the export's order changes between downloads.
+Each entrance's station and complex ids are checked against `Stations.csv` (by station id and
+name, else by GTFS stop id): the 2024 export has 12 strays, such as five 61 St-Woodside
+entrances in complexes 457-461, and the script prints each one it corrects.
 
 The 2014 ZIP file isn't refreshed, so codes the Postal Service has since retired are
 replaced in its `.dbf` by `scripts/fix-zip-codes.py` (the outline stays): 10048, the

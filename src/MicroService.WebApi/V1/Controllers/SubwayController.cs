@@ -8,7 +8,8 @@ using NetTopologySuite.Features;
 namespace MicroService.WebApi.V1.Controllers
 {
     /// <summary>
-    ///  Subway Controller: the MTA's subway services, their lines for a map, and the stations near a set of points
+    ///  Subway Controller: the MTA's subway services, their lines for a map, the stations near a set of points,
+    ///  and the stations' entrances
     /// </summary>
     [ApiController]
     [ApiVersion("1.0")]
@@ -22,15 +23,19 @@ namespace MicroService.WebApi.V1.Controllers
 
         private readonly SubwayStationLookupService _stations;
 
+        private readonly SubwayEntranceService _entrances;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="SubwayController"/> class.
         /// </summary>
         /// <param name="routes"></param>
         /// <param name="stations"></param>
-        public SubwayController(SubwayRouteService routes, SubwayStationLookupService stations)
+        /// <param name="entrances"></param>
+        public SubwayController(SubwayRouteService routes, SubwayStationLookupService stations, SubwayEntranceService entrances)
         {
             _routes = routes;
             _stations = stations;
+            _entrances = entrances;
         }
 
         /// <summary>
@@ -155,6 +160,90 @@ namespace MicroService.WebApi.V1.Controllers
             var result = _stations.FindNear(points, radiusMetres);
             Response.Headers.CacheControl = CacheControl;
             return Ok(result);
+        }
+
+        /// <summary>
+        ///  Get Subway Entrances
+        /// </summary>
+        /// <remarks>
+        /// The MTA's subway entrances and exits (Subway Entrances and Exits: 2024, data.ny.gov i9wp-a4ja) as
+        /// GeoJSON points in WGS84, for the station complexes given or near a point (nearest first). Give
+        /// exactly one of complexes and near. Each feature has the properties type (the MTA entrance type:
+        /// Stair, Elevator, Escalator, Station House, Easement - Street ...), entry and exit (whether it can be
+        /// used to enter and to leave), elevator (true when the type is Elevator), stationId, complexId,
+        /// stopName and routes (the station's daytime routes). Examples:
+        /// <c>GET /api/v1/Subway/entrances?complexes=611,612</c> and
+        /// <c>GET /api/v1/Subway/entrances?near=40.803889,-73.966944&amp;radius=150</c>
+        /// </remarks>
+        /// <param name="complexes">Comma-separated MTA complex ids (the stations endpoint's complexId), at most 300.</param>
+        /// <param name="near">One point as lat,lon in decimal degrees.</param>
+        /// <param name="radius">With near: the search radius in metres, 1 to 1000. Default 150.</param>
+        /// <returns>A GeoJSON FeatureCollection</returns>
+        [HttpGet("entrances", Name = "GetSubwayEntrances")]
+        [Produces("application/geo+json")]
+        [ProducesResponseType(typeof(FeatureCollection), StatusCodes.Status200OK, Description = "The entrances")]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        public IActionResult GetEntrances(
+            [FromQuery] string? complexes = null,
+            [FromQuery] string? near = null,
+            [FromQuery] double? radius = null)
+        {
+            if ((complexes is null) == (near is null))
+            {
+                ModelState.AddModelError(nameof(complexes), "Give exactly one of complexes (MTA complex ids, e.g. complexes=611,612) and near (lat,lon, e.g. near=40.803889,-73.966944).");
+                return ValidationProblem(ModelState);
+            }
+
+            var geoJson = complexes is not null
+                ? EntrancesOfComplexes(complexes, radius)
+                : EntrancesNear(near, radius);
+
+            if (geoJson is null)
+            {
+                return ValidationProblem(ModelState);
+            }
+
+            Response.Headers.CacheControl = CacheControl;
+            return Content(geoJson, "application/geo+json");
+        }
+
+        /// <summary>
+        /// The entrances of the complexes as GeoJSON, or null with model errors for bad input.
+        /// </summary>
+        private string? EntrancesOfComplexes(string complexes, double? radius)
+        {
+            if (radius is not null)
+            {
+                ModelState.AddModelError(nameof(radius), "radius goes with near, not with complexes.");
+            }
+
+            if (!SubwayEntranceService.TryParseComplexes(complexes, out var ids, out var error))
+            {
+                ModelState.AddModelError(nameof(complexes), error);
+            }
+
+            return ModelState.IsValid ? _entrances.GetByComplexesGeoJson(ids) : null;
+        }
+
+        /// <summary>
+        /// The entrances near the point as GeoJSON, or null with model errors for bad input.
+        /// </summary>
+        private string? EntrancesNear(string? near, double? radius)
+        {
+            if (!SubwayEntranceService.TryParsePoint(near, out var latitude, out var longitude, out var error))
+            {
+                ModelState.AddModelError(nameof(near), error);
+            }
+
+            var radiusMetres = radius ?? SubwayEntranceService.DefaultRadiusMetres;
+            if (!double.IsFinite(radiusMetres)
+                || radiusMetres < SubwayEntranceService.MinRadiusMetres
+                || radiusMetres > SubwayEntranceService.MaxRadiusMetres)
+            {
+                ModelState.AddModelError(nameof(radius), $"radius is in metres, {SubwayEntranceService.MinRadiusMetres} to {SubwayEntranceService.MaxRadiusMetres}.");
+            }
+
+            return ModelState.IsValid ? _entrances.GetNearGeoJson(latitude, longitude, radiusMetres) : null;
         }
 
         /// <summary>

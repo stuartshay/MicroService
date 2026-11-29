@@ -44,6 +44,7 @@ are published in NAD83 while others use WGS84. This API:
 | `GET /api/v1/Subway/services` | Every subway service (route) with its MTA color and text color |
 | `GET /api/v1/Subway/lines` | Subway service lines as GeoJSON for a map: `services=1,2,3` (default all; `S` is every shuttle), `borough=MN` (clip to MN, BX, BK, QN or SI), `simplify=5` (metres, 0-50); `stations=lat,lon;lat,lon` (up to 300) trims each line to the stretch between those stations, with `radius=150` (metres, 10-500) and `stub=400` (metres, 0-2000) |
 | `GET /api/v1/Subway/stations` | The stations within `radius` metres (10-500, default 100) of each `near=lat,lon;lat,lon` point (up to 300), with their routes, and the union of those routes |
+| `GET /api/v1/Subway/entrances` | The MTA's subway entrances and exits as GeoJSON points, for `complexes=611,612` (MTA complex ids, up to 300) or within `radius` metres (1-1000, default 150) of `near=lat,lon`, nearest first; properties `type`, `entry`, `exit`, `elevator`, `stationId`, `complexId`, `stopName`, `routes` |
 
 Datasets include Historic Districts, Individual Landmark Sites, the LPC
 Individual Landmark and Historic District Building Database, Scenic Landmarks,

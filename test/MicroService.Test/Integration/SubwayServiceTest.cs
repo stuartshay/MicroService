@@ -1,6 +1,8 @@
 using MicroService.Service.Interfaces;
 using MicroService.Service.Models;
 using MicroService.Service.Models.Enum.Attributes;
+using MicroService.Service.Models.FlatFileModels;
+using MicroService.Service.Services.FlatFileService;
 using MicroService.Test.Fixture;
 using NetTopologySuite.Features;
 using NetTopologySuite.Geometries;
@@ -65,76 +67,117 @@ namespace MicroService.Test.Integration
             Assert.IsType<List<Feature>>(sut);
         }
 
-        [InlineData(1006187, 232036, "Brook Ave & 138th St at SE corner", "6")]
-        [InlineData(1000443, 0239270, "Saint Nicholas Ave & 147th St at NE corner", "A-B-C-D")]
-        [InlineData(1021192.9426658918, 212550.01741990919, "Junction Blvd & Roosevelt Ave at SE corner", "7")]
+        // The nearest MTA entrance (Subway Entrances and Exits: 2024) to three street corners
+        [InlineData(1006187, 232036, "Brook Av", "6")]
+        [InlineData(1000443, 0239270, "145 St", "A C B D")]
+        [InlineData(1021192.9426658918, 212550.01741990919, "Junction Blvd", "7")]
         [Theory(DisplayName = "Get Geospatial Point Lookup")]
-        public void Get_Geospatial_Point_Lookup(double x, double y, string expected, object expected2)
+        public void Get_Geospatial_Point_Lookup(double x, double y, string expected, string expectedRoutes)
         {
             var sut = _service.GetFeatureLookup(x, y, Datum.Nad83);
 
             Assert.NotNull(sut);
-            Assert.Equal(expected, sut.Name);
-            Assert.Equal(expected2, sut.Line);
+            Assert.Equal(expected, sut.StopName);
+            Assert.Equal(expectedRoutes, sut.Routes);
         }
 
         // The same three corners in WGS84: the entrances are stored in WGS84, so the
         // point is used as is. Before the fix it was converted as if it were NAD83, and
         // the nearest entrance came back degrees away; these corners are under 500 m off
-        [InlineData(-73.92076219549662, 40.80353391080077, "Brook Ave & 138th St at SE corner", "6")]
-        [InlineData(-73.94149242005939, 40.823401612098436, "Saint Nicholas Ave & 147th St at NE corner", "A-B-C-D")]
-        [InlineData(-73.866667, 40.7500000809719, "Junction Blvd & Roosevelt Ave at SE corner", "7")]
+        [InlineData(-73.92076219549662, 40.80353391080077, "Brook Av", 376)]
+        [InlineData(-73.94149242005939, 40.823401612098436, "145 St", 151)]
+        [InlineData(-73.866667, 40.7500000809719, "Junction Blvd", 451)]
         [Theory(DisplayName = "Get Geospatial Point Lookup in WGS84")]
-        public void Get_Geospatial_Point_Lookup_Wgs84(double x, double y, string expected, string expectedLine)
+        public void Get_Geospatial_Point_Lookup_Wgs84(double x, double y, string expected, int expectedStationId)
         {
             var sut = _service.GetFeatureLookup(x, y, Datum.Wgs84);
 
             Assert.NotNull(sut);
-            Assert.Equal(expected, sut.Name);
-            Assert.Equal(expectedLine, sut.Line);
+            Assert.Equal(expected, sut.StopName);
+            Assert.Equal(expectedStationId, sut.StationId);
             Assert.True(sut.Distance < 0.005, $"nearest entrance is {sut.Distance} degrees away");
         }
 
-        [InlineData("Junction Boulevard & Roosevelt Avenue at NE corner", "", "1789")]
-        [Theory(DisplayName = "Get Feature Attribute Lookup")]
-        public void Get_Feature_Attribute_Lookup(object value1, object _value2, string expected)
+        [Fact(DisplayName = "Get Feature Attribute Lookup")]
+        public void Get_Feature_Attribute_Lookup()
         {
-            _ = _value2; // Required by the shared shape-test contract.
             var attributes = new List<KeyValuePair<string, object>>
             {
-                 new("Name", value1),
+                 new("StopName", "Junction Blvd"),
             };
 
-            var sut = _service.GetFeatureLookup(attributes);
-            var result = sut.FirstOrDefault();
+            var sut = _service.GetFeatureLookup(attributes).ToList();
 
-            Assert.NotNull(sut);
-            Assert.Equal(value1, result?.Name);
-            Assert.Equal(Double.Parse(expected), result?.ObjectId);
+            Assert.NotEmpty(sut);
+            Assert.All(sut, entrance => Assert.Equal(451, entrance.StationId));
         }
 
-        [InlineData("Junction Boulevard & Roosevelt Avenue at NE corner", "7", "1789")]
-        [Theory(DisplayName = "GetFeatureCollection returns expected feature collection")]
-        public void GetFeatureCollection_ValidInput_ReturnsExpectedFeature(string value1, string value2, string expected)
+        [Fact(DisplayName = "Get Feature Attribute Lookup by Complex Id")]
+        public void Get_Feature_Attribute_Lookup_By_Complex_Id()
         {
-            // Arrange
+            // Cathedral Pkwy (110 St) on the 1: a number attribute, as the request's text converts to it
             var attributes = new List<KeyValuePair<string, object>>
             {
-                new("Name", value1),
-                new("Line", value2)
+                 new("ComplexId", "308"),
+            };
+
+            var sut = _service.GetFeatureLookup(attributes).ToList();
+
+            Assert.Equal(3, sut.Count);
+            Assert.All(sut, entrance => Assert.Equal("Cathedral Pkwy (110 St)", entrance.StopName));
+        }
+
+        [Fact(DisplayName = "GetFeatureCollection returns expected feature collection")]
+        public void GetFeatureCollection_ValidInput_ReturnsExpectedFeature()
+        {
+            // Arrange: the 1's Cathedral Pkwy (110 St), not the B and C's of the same name
+            var attributes = new List<KeyValuePair<string, object>>
+            {
+                new("StopName", "Cathedral Pkwy (110 St)"),
+                new("Line", "Broadway - 7Av"),
             };
 
             // Act
             var sut = _service.GetFeatureCollection(attributes);
             var typedSut = Assert.IsType<FeatureCollection>(sut);
-            var result = typedSut.Single();
 
             // Assert
-            Assert.NotNull(sut);
-            Assert.IsType<FeatureCollection>(sut);
-            Assert.NotNull(result);
+            Assert.Equal(3, typedSut.Count);
+            Assert.All(typedSut, feature => Assert.Equal(308, feature.Attributes["ComplexId"]));
+            Assert.All(typedSut, feature => Assert.Equal("1", feature.Attributes["Routes"]));
+        }
 
-            Assert.Equal(double.Parse(expected), result.Attributes["ObjectId"]);
+        [Fact(DisplayName = "Every entrance's station is in Stations.csv, with the same complex")]
+        public void Entrances_Match_The_Station_List()
+        {
+            // complexes= on /api/v1/Subway/entrances takes the stations endpoint's complexId, so each
+            // entrance must carry its station's complex (refresh-shapes.py corrects the export's strays)
+            // A station with two GTFS stops (145 St: A12 and D13) has a row for each, in one complex
+            var stations = new StationFlatFileService(RepositoryFiles.Options()).GetAll()
+                .Cast<StationFlatFile>()
+                .GroupBy(s => s.StationId)
+                .ToDictionary(g => g.Key, g => g.First());
+
+            var entrances = _service.GetFeatureList().ToList();
+
+            Assert.Equal(2120, entrances.Count);
+            Assert.All(entrances, entrance =>
+            {
+                Assert.True(stations.TryGetValue(entrance.StationId, out var station), $"station {entrance.StationId} is not in Stations.csv");
+                Assert.Equal(station!.ComplexId, entrance.ComplexId);
+            });
+        }
+
+        [Fact(DisplayName = "61 St-Woodside's entrances, its elevator too, are in its own complex")]
+        public void Woodside_Entrances_Are_In_Its_Complex()
+        {
+            // The export put five of them in complexes 457-461
+            var woodside = _service.GetFeatureList().Where(e => e.StopName == "61 St-Woodside").ToList();
+
+            Assert.NotEmpty(woodside);
+            Assert.All(woodside, e => Assert.Equal(456, e.ComplexId));
+            Assert.Contains(woodside, e => e.EntranceType == "Elevator");
+            Assert.DoesNotContain(_service.GetFeatureList(), e => e.ComplexId == 457 && e.StopName != "52 St");
         }
 
         [Fact]

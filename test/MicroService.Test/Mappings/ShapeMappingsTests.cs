@@ -561,18 +561,32 @@ namespace MicroService.Test.Mappings
             using var cultureScope = new CultureScope(culture);
             var feature = CreateFeature(new Dictionary<string, object?>
             {
-                { "line", "4-6" },
-                { "name", "Astor Pl" },
-                { "objectid", "1" },
-                { "url", "http://example.com" },
+                { "station_id", "308" },
+                { "complex_id", "308" },
+                { "gtfs_stop", "118" },
+                { "stop_name", "Cathedral Pkwy (110 St)" },
+                { "line", "Broadway - 7Av" },
+                { "division", "IRT" },
+                { "borough", "M" },
+                { "routes", "1" },
+                { "type", "Elevator" },
+                { "entry", "YES" },
+                { "exit", "NO" },
             });
 
             var result = SubwayShapeProfile.Map(feature);
 
-            Assert.Equal("4-6", result.Line);
-            Assert.Equal("Astor Pl", result.Name);
-            Assert.Equal(1d, result.ObjectId);
-            Assert.Equal(string.Empty, result.Url);
+            Assert.Equal(308, result.StationId);
+            Assert.Equal(308, result.ComplexId);
+            Assert.Equal("118", result.GtfsStopId);
+            Assert.Equal("Cathedral Pkwy (110 St)", result.StopName);
+            Assert.Equal("Broadway - 7Av", result.Line);
+            Assert.Equal("IRT", result.Division);
+            Assert.Equal("M", result.Borough);
+            Assert.Equal("1", result.Routes);
+            Assert.Equal("Elevator", result.EntranceType);
+            Assert.Equal("YES", result.EntryAllowed);
+            Assert.Equal("NO", result.ExitAllowed);
             Assert.Equal(0d, result.Distance);
             Assert.Equal(0d, result.ShapeArea);
             Assert.Equal(0d, result.ShapeLength);

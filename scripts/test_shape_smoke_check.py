@@ -18,7 +18,7 @@ ANSWERS = {
     "IndividualLandmarkHistoricDistricts": {"bbl": "1012800001"},
     "HistoricDistricts": {"lpNumber": "LP-00099"},
     "ScenicLandmarks": {"lpNumber": "LP-00851"},
-    "Subway": {"name": "Junction Blvd & Roosevelt Ave at SE corner"},
+    "Subway": {"stopName": "Junction Blvd"},
     "PrivatelyOwnedPublicSpaces": {"popsNumber": "M050022"},
     "Greenstreets": {"propertyNumber": "QZ757"},
     "Libraries": {"name": "Jefferson Market"},

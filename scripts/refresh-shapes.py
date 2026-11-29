@@ -2,17 +2,20 @@
 """Refresh shapes in files/ from their NYC Open Data datasets, and add new ones.
 
 Each shape is exported from its dataset as a WGS 84 shapefile
-(https://data.cityofnewyork.us/api/geospatial/<id>?method=export&format=Shapefile) and
+(https://data.cityofnewyork.us/api/geospatial/<id>?method=export&format=Shapefile, or the
+same export on data.ny.gov for the MTA's datasets) and
 written to the shape's folder under its configured base name, with a UTF-8 .cpg. Some
 exports are in NY State Plane feet (EPSG:2263) although their .prj says WGS 84; a shape
 that names its source projection is reprojected to WGS 84 (lon/lat). A shape
 can rename and convert the export's fields to the ones its mapping profile reads, and can
 keep the features the city's file no longer has (matched by a key field, marked kept=Yes),
-so lookups by that key still find them (owner decision, docs/map-layers-plan.md).
+so lookups by that key still find them (owner decision, docs/map-layers-plan.md). A shape
+can sort its rows, for an export that comes in no fixed order.
 
     pip install pyshp==2.3.1 pyproj==3.6.1
     python3 scripts/refresh-shapes.py --check                    # compare every shape, write nothing
     python3 scripts/refresh-shapes.py HistoricDistricts Libraries
+    python3 scripts/refresh-shapes.py Subway                     # MTA subway entrances and exits
 
 For each shape it prints the rows before and after and the keys added, dropped and kept.
 """
@@ -20,6 +23,7 @@ For each shape it prints the rows before and after and the keys added, dropped a
 from __future__ import annotations
 
 import argparse
+import csv
 import http.client
 import io
 import sys
@@ -33,11 +37,15 @@ from typing import Callable
 import shapefile
 from pyproj import Transformer
 
-# Fetched over HTTPS from this host only
+# Fetched over HTTPS from these hosts only: NYC Open Data, and New York State's for the MTA
 DATASET_HOST = "data.cityofnewyork.us"
+STATE_DATASET_HOST = "data.ny.gov"
+DATASET_HOSTS = (DATASET_HOST, STATE_DATASET_HOST)
 EXPORT_PATH = "/api/geospatial/{id}?method=export&format=Shapefile"
 USER_AGENT = "MicroService-refresh-shapes (+https://github.com/stuartshay/MicroService)"
 FILES = Path(__file__).resolve().parent.parent / "files"
+# The MTA station list the entrances' station and complex ids are checked against
+STATIONS_CSV = FILES / "Subway_Station_Locations" / "Stations.csv"
 KEPT_FIELD = ["kept", "C", 3, 0]
 
 
@@ -65,6 +73,11 @@ def number(value) -> float | None:
 def whole(value) -> int | None:
     result = number(value)
     return None if result is None else int(round(result))
+
+
+def text(value) -> str:
+    """Text with the export's padding trimmed."""
+    return str(value if value is not None else "").strip()
 
 
 @dataclass(frozen=True)
@@ -96,6 +109,12 @@ class Shape:
     keep_dropped: bool = False
     # The export's real projection when it isn't WGS 84 (its .prj can't be trusted)
     source_crs: str | None = None
+    # The open data portal the dataset is on
+    host: str = DATASET_HOST
+    # Fields (written names) to sort the rows by, for an export in no fixed order
+    order: tuple[str, ...] = ()
+    # Corrects the converted rows; returns the layer and a line per correction
+    reconcile: Callable[[Layer], tuple[Layer, list[str]]] | None = None
 
     @property
     def path(self) -> Path:
@@ -104,6 +123,51 @@ class Shape:
 
 def _text(name: str, source: str | None = None) -> Field:
     return Field(name, "C", 254, 0, source or name)
+
+
+def read_stations(path: Path = STATIONS_CSV) -> list[tuple[int, int, str, str]]:
+    """The MTA station list: (station id, complex id, GTFS stop id, stop name) per station."""
+    with path.open(encoding="utf-8", newline="") as file:
+        return [
+            (int(row["Station ID"]), int(row["Complex ID"]), row["GTFS Stop ID"].strip(), row["Stop Name"].strip())
+            for row in csv.DictReader(file)
+        ]
+
+
+def subway_station_ids(layer: Layer, stations: list[tuple[int, int, str, str]] | None = None) -> tuple[Layer, list[str]]:
+    """Each entrance's station and complex id checked against the MTA station list.
+
+    The entrances export has some ids that disagree with its own stop name and GTFS stop id and
+    with the station list (2024 export: five 61 St-Woodside entrances in complexes 457-461, a
+    Greenpoint Av entrance with Union St's station id), so a complexes= lookup would miss them or
+    find them under another station. An entrance keeps its station id when the station list gives
+    that station its stop name; otherwise the first of its GTFS stop ids ("A12; D13") the list has
+    decides. The complex id is then the station's. An entrance neither finds keeps its own ids.
+    """
+    stations = read_stations() if stations is None else stations
+    by_id = {s[0]: s for s in stations}
+    by_stop = {s[2]: s for s in stations}
+    station_index = layer.names.index("station_id")
+    complex_index = layer.names.index("complex_id")
+    stop_index = layer.names.index("gtfs_stop")
+    name_index = layer.names.index("stop_name")
+    def station_for(record: list) -> tuple[int, int, str, str] | None:
+        own = by_id.get(record[station_index])
+        if own and own[3] == str(record[name_index]).strip():
+            return own
+        stops = [stop.strip() for stop in str(record[stop_index]).split(";")]
+        return next((by_stop[stop] for stop in stops if stop in by_stop), own)
+
+    records, fixes = [], []
+    for record in layer.records:
+        record = list(record)
+        match = station_for(record)
+        if match and (record[station_index], record[complex_index]) != match[:2]:
+            fixes.append(f"{record[name_index]} ({record[stop_index]}): station {record[station_index]} "
+                         f"complex {record[complex_index]} -> station {match[0]} complex {match[1]}")
+            record[station_index], record[complex_index] = match[0], match[1]
+        records.append(record)
+    return Layer(layer.fields, layer.shapes, records, layer.shape_type, layer.prj), fixes
 
 
 LANDMARK_DATES = (
@@ -158,6 +222,33 @@ SHAPES: dict[str, Shape] = {
     "Greenstreets": Shape(dataset="mk9u-qu7i", target="Greenstreets/WGS84/Greenstreets", key="gispropnum"),
     "Libraries": Shape(dataset="feuq-due4", target="Libraries/WGS84/Libraries", key="name"),
     "PostOffices": Shape(dataset="bdha-6eqy", target="Post_Offices/WGS84/Post_Offices", key="name"),
+    # MTA Subway Entrances and Exits: 2024 (data.ny.gov i9wp-a4ja), one point per entrance or
+    # exit, served by FeatureService (Subway) and /api/v1/Subway/entrances. The export's field
+    # names are cut to 10 characters, so they are renamed; the rows are sorted by station and
+    # position, as the export's order changes from one download to the next.
+    "Subway": Shape(
+        dataset="i9wp-a4ja",
+        target="Subway_Entrances/Subway_Entrances",
+        host=STATE_DATASET_HOST,
+        fields=(
+            Field("station_id", "N", 9, 0, "station_id", whole),
+            Field("complex_id", "N", 9, 0, "complex_id", whole),
+            Field("gtfs_stop", "C", 254, 0, "gtfs_stop_", text),
+            Field("stop_name", "C", 254, 0, "stop_name", text),
+            Field("line", "C", 254, 0, "line", text),
+            Field("division", "C", 254, 0, "division", text),
+            Field("borough", "C", 254, 0, "borough", text),
+            Field("routes", "C", 254, 0, "daytime_ro", text),
+            Field("type", "C", 254, 0, "entrance_t", text),
+            Field("entry", "C", 254, 0, "entry_allo", text),
+            Field("exit", "C", 254, 0, "exit_allow", text),
+            Field("latitude", "N", 12, 7, "entrance_l", number),
+            Field("longitude", "N", 12, 7, "entrance_2", number),
+        ),
+        key="station_id",
+        order=("station_id", "latitude", "longitude", "type"),
+        reconcile=subway_station_ids,
+    ),
 }
 
 
@@ -196,8 +287,10 @@ def read_layer(path: Path) -> Layer:
     return layer
 
 
-def download(dataset: str) -> bytes:
-    connection = http.client.HTTPSConnection(DATASET_HOST, timeout=120)
+def download(dataset: str, host: str = DATASET_HOST) -> bytes:
+    if host not in DATASET_HOSTS:
+        raise ValueError(f"{dataset}: {host} is not an open data host this script uses")
+    connection = http.client.HTTPSConnection(host, timeout=120)
     try:
         connection.request("GET", EXPORT_PATH.format(id=dataset), headers={"User-Agent": USER_AGENT})
         response = connection.getresponse()
@@ -247,6 +340,20 @@ def convert(shape: Shape, export: Layer) -> Layer:
     return Layer([f.spec for f in shape.fields], export.shapes, records, export.shape_type, export.prj)
 
 
+def sort_rows(shape: Shape, layer: Layer) -> Layer:
+    """The layer's rows (shapes with their records) sorted by the shape's order fields."""
+    if not shape.order:
+        return layer
+    indexes = [layer.names.index(name) for name in shape.order]
+
+    def sort_key(row):
+        # None sorts first, then by value: a field holds one type (number or text)
+        return [(row[1][i] is not None, row[1][i] if row[1][i] is not None else 0) for i in indexes]
+
+    rows = sorted(zip(layer.shapes, layer.records), key=sort_key)
+    return Layer(layer.fields, [s for s, _ in rows], [r for _, r in rows], layer.shape_type, layer.prj)
+
+
 def merge_kept(shape: Shape, fresh: Layer, current: Layer | None) -> tuple[Layer, list[str]]:
     """The fresh file plus the current file's features whose key it no longer has, marked kept."""
     if not shape.keep_dropped or current is None or not shape.key:
@@ -289,7 +396,8 @@ def write_layer(path: Path, layer: Layer, prj: str) -> None:
         path.with_suffix(".prj").write_text(prj, encoding="utf-8")
 
 
-def summary(name: str, shape: Shape, current: Layer | None, result: Layer, kept: list[str]) -> str:
+def summary(name: str, shape: Shape, current: Layer | None, result: Layer, kept: list[str],
+            fixes: list[str] | None = None) -> str:
     before = set(current.keys(shape.key)) if current and shape.key in current.names else set()
     after = set(result.keys(shape.key))
     lines = [f"{name}: {len(current.records) if current else 0} -> {len(result.records)} rows ({shape.dataset})"]
@@ -300,22 +408,29 @@ def summary(name: str, shape: Shape, current: Layer | None, result: Layer, kept:
         lines.append(f"  dropped {len(dropped)}: {', '.join(dropped[:20])}")
     if kept:
         lines.append(f"  kept {len(kept)}: {', '.join(kept)}")
+    if fixes:
+        lines.append(f"  corrected {len(fixes)}:")
+        lines.extend(f"    {fix}" for fix in fixes)
     return "\n".join(lines)
 
 
-def refresh(name: str, check: bool, fetch: Callable[[str], bytes] = download) -> str:
+def refresh(name: str, check: bool, fetch: Callable[[str, str], bytes] = download) -> str:
     shape = SHAPES[name]
-    export = read_export(fetch(shape.dataset))
+    export = read_export(fetch(shape.dataset, shape.host))
     current = read_layer(shape.path) if shape.path.with_suffix(".shp").exists() else None
-    result, kept = merge_kept(shape, convert(shape, export), current)
+    converted = convert(shape, export)
+    fixes: list[str] = []
+    if shape.reconcile:
+        converted, fixes = shape.reconcile(converted)
+    result, kept = merge_kept(shape, sort_rows(shape, converted), current)
     if not check:
         # A refreshed file keeps its own .prj; a new one takes the export's
         write_layer(shape.path, result, "" if current and current.prj else export.prj)
-    return summary(name, shape, current, result, kept)
+    return summary(name, shape, current, result, kept, fixes)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Refresh shapes in files/ from NYC Open Data.")
+    parser = argparse.ArgumentParser(description="Refresh shapes in files/ from NYC Open Data and data.ny.gov.")
     parser.add_argument("shapes", nargs="*", metavar="SHAPE",
                         help=f"shapes to refresh (default: all): {', '.join(SHAPES)}")
     parser.add_argument("--check", action="store_true", help="compare only; write nothing")
