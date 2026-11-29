@@ -75,6 +75,26 @@ Served by `/api/v1/FlatFileService/{id}`; `/api/v1/Subway/stations` also reads
 | `SubwayStationLocations` | `Subway_Station_Locations/Stations.csv` | MTA Subway Stations, data.ny.gov `39hk-dx4f` (updated 2026-11-19, downloaded 2026-11-20, rows sorted by Station ID) |
 | `SubwayStationComplex` | `Subway_Complex/StationComplexes.csv` | MTA station complexes; source not recorded |
 
+## OpenStreetMap data
+
+`Subway_Station_Outlines/` is served by `/api/v1/Subway/outlines`. It is OpenStreetMap
+data (© OpenStreetMap contributors) under the ODbL 1.0, a derived database published
+under the ODbL too ([`LICENSE-ODbL`](Subway_Station_Outlines/LICENSE-ODbL)), and is
+kept apart from the MTA's files above; the complex ids it carries point to `Stations.csv`.
+
+| File | Contents |
+| --- | --- |
+| `outlines.geojson` | NYC Subway platform areas (underground, or `subway=yes`) and station buildings, each tied to an MTA complex; closed stations (`closedStation`) and the subway track within 30 m of them (`track`). Written by `scripts/refresh-outlines.py` (OSM data of 2026-11-29) |
+| `outlines.overpassql` | The one Overpass query the script runs for the five boroughs |
+| `LICENSE-ODbL` | The license note |
+
+A platform or building takes the complex of its stop area's station (OSM `railway:ref` is
+the MTA Station ID, `gtfs_stop_code` the GTFS stop id), else of its own `gtfs:stop_id`,
+else of the nearest MTA station within 150 m; one with none is dropped. PATH, LIRR,
+Metro-North, Amtrak, NJ Transit and bus platforms and buildings are skipped, and so are
+closed station nodes that don't say they are the NYC Subway's (the demolished BMT
+elevated stations).
+
 ## Not served
 
 Nothing in the code reads these folders, but the publish job copies them to the

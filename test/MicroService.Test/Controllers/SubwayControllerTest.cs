@@ -25,6 +25,10 @@ namespace MicroService.Test.Controllers
             "40.712657,-74.004136;40.715556,-74.009722;40.712600,-74.006700;40.860593,-73.926345;" +
             "40.752710,-73.977240;40.755278,-73.987500;40.707710,-74.011717;40.731667,-74.001389";
 
+        private static readonly string[] AreaTypes = ["Polygon", "MultiPolygon"];
+
+        private static readonly string[] ComplexKinds = ["platform", "building"];
+
         private readonly CorsPipelineTest.ApiFactory _factory;
         private readonly ITestOutputHelper _output;
 
@@ -452,6 +456,193 @@ namespace MicroService.Test.Controllers
             var complexes = string.Join(',', Enumerable.Range(1, 301));
 
             await AssertBadRequest($"/api/v1/Subway/entrances?complexes={complexes}", "complexes", "the most is 300");
+        }
+
+        [Fact(DisplayName = "Subway API - outlines of complexes are OSM platforms and buildings, cacheable for a day")]
+        public async Task Outlines_Complexes()
+        {
+            // Times Sq-42 St (611): eight platforms and the station building; Lexington Av/51-53 Sts (612): three and a building
+            using var response = await GetAsync("/api/v1/Subway/outlines?complexes=612,611");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/geo+json", response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("public, max-age=86400", response.Headers.CacheControl?.ToString());
+
+            using var document = await ReadJsonAsync(response);
+            Assert.Equal("FeatureCollection", document.RootElement.GetProperty("type").GetString());
+            Assert.Equal("© OpenStreetMap contributors", document.RootElement.GetProperty("attribution").GetString());
+            Assert.Equal("ODbL-1.0", document.RootElement.GetProperty("license").GetString());
+
+            var features = document.RootElement.GetProperty("features").EnumerateArray().ToList();
+            var properties = features.Select(f => f.GetProperty("properties")).ToList();
+            Assert.Equal(13, features.Count);
+            Assert.Equal(9, properties.Count(p => p.GetProperty("complexId").GetInt32() == 611));
+            Assert.Equal(4, properties.Count(p => p.GetProperty("complexId").GetInt32() == 612));
+
+            // By complex
+            var complexIds = properties.Select(p => p.GetProperty("complexId").GetInt32()).ToList();
+            Assert.Equal(complexIds.Order(), complexIds);
+
+            var building = Assert.Single(properties, p => p.GetProperty("kind").GetString() == "building" && p.GetProperty("complexId").GetInt32() == 611);
+            Assert.Equal("relation/11171765", building.GetProperty("osmId").GetString());
+            Assert.Equal(JsonValueKind.Null, building.GetProperty("level").ValueKind);
+
+            Assert.All(features, f => Assert.Contains(f.GetProperty("geometry").GetProperty("type").GetString(), AreaTypes));
+            Assert.All(properties, p =>
+            {
+                Assert.Contains(p.GetProperty("kind").GetString(), ComplexKinds);
+                Assert.Equal("OpenStreetMap", p.GetProperty("source").GetString());
+                Assert.Equal("© OpenStreetMap contributors", p.GetProperty("attribution").GetString());
+            });
+
+            var platform = properties.First(p => p.GetProperty("osmId").GetString() == "way/513706084");
+            Assert.Equal(
+                ["kind", "name", "level", "complexId", "osmId", "source", "attribution"],
+                platform.EnumerateObject().Select(p => p.Name));
+            Assert.Equal("Times Square–42nd Street (7)", platform.GetProperty("name").GetString());
+            Assert.Equal(-4, platform.GetProperty("level").GetInt32());
+        }
+
+        [Fact(DisplayName = "Subway API - Cathedral Pkwy (110 St), complex 308, has its two platforms")]
+        public async Task Outlines_CathedralParkway()
+        {
+            using var response = await GetAsync("/api/v1/Subway/outlines?complexes=308");
+
+            using var document = await ReadJsonAsync(response);
+            var properties = document.RootElement.GetProperty("features").EnumerateArray().Select(f => f.GetProperty("properties")).ToList();
+
+            Assert.Equal(["way/449067973", "way/449067974"], properties.Select(p => p.GetProperty("osmId").GetString()));
+            Assert.All(properties, p =>
+            {
+                Assert.Equal("platform", p.GetProperty("kind").GetString());
+                Assert.Equal("110th Street-Cathedral Parkway", p.GetProperty("name").GetString());
+                Assert.Equal(-1, p.GetProperty("level").GetInt32());
+                Assert.Equal(308, p.GetProperty("complexId").GetInt32());
+            });
+        }
+
+        [Fact(DisplayName = "Subway API - outlines near the closed IRT City Hall station are its loop track and the station")]
+        public async Task Outlines_NearCityHall()
+        {
+            using var response = await GetAsync("/api/v1/Subway/outlines?near=40.7126,-74.0067&radius=60");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("public, max-age=86400", response.Headers.CacheControl?.ToString());
+
+            using var document = await ReadJsonAsync(response);
+            var features = document.RootElement.GetProperty("features").EnumerateArray().ToList();
+
+            // Nearest first: the IRT City Hall Loop (way 821671638) about 2 m away, the station node about 5 m
+            Assert.Equal(2, features.Count);
+            var track = features[0];
+            var station = features[1];
+            Assert.Equal("LineString", track.GetProperty("geometry").GetProperty("type").GetString());
+            Assert.Equal("Point", station.GetProperty("geometry").GetProperty("type").GetString());
+
+            var trackProperties = track.GetProperty("properties");
+            Assert.Equal("track", trackProperties.GetProperty("kind").GetString());
+            Assert.Equal("way/821671638", trackProperties.GetProperty("osmId").GetString());
+            Assert.Equal(-2, trackProperties.GetProperty("level").GetInt32());
+
+            var stationProperties = station.GetProperty("properties");
+            Assert.Equal("closedStation", stationProperties.GetProperty("kind").GetString());
+            Assert.Equal("node/1967476778", stationProperties.GetProperty("osmId").GetString());
+            Assert.Equal(JsonValueKind.Null, stationProperties.GetProperty("level").ValueKind);
+
+            // Both carry the closed station's name and wikidata, and no complex
+            foreach (var properties in new[] { trackProperties, stationProperties })
+            {
+                Assert.Equal("City Hall", properties.GetProperty("name").GetString());
+                Assert.Equal("Q2254337", properties.GetProperty("wikidata").GetString());
+                Assert.Equal(JsonValueKind.Null, properties.GetProperty("complexId").ValueKind);
+                Assert.Equal("© OpenStreetMap contributors", properties.GetProperty("attribution").GetString());
+            }
+
+            Assert.Equal(
+                ["kind", "name", "level", "complexId", "osmId", "wikidata", "source", "attribution"],
+                trackProperties.EnumerateObject().Select(p => p.Name));
+        }
+
+        [Fact(DisplayName = "Subway API - the outlines' default radius is 150 metres, and a wider one finds the platforms")]
+        public async Task Outlines_DefaultRadius()
+        {
+            using var near = await GetAsync("/api/v1/Subway/outlines?near=40.7126,-74.0067");
+            using var narrow = await GetAsync("/api/v1/Subway/outlines?near=40.7126,-74.0067&radius=1");
+
+            using var nearDocument = await ReadJsonAsync(near);
+            using var narrowDocument = await ReadJsonAsync(narrow);
+            var osmIds = nearDocument.RootElement.GetProperty("features").EnumerateArray()
+                .Select(f => f.GetProperty("properties").GetProperty("osmId").GetString())
+                .ToList();
+
+            // The BMT City Hall platform 62 m away, then Chambers St-WTC and Brooklyn Bridge-City Hall's
+            Assert.Equal(["way/821671638", "node/1967476778", "way/907577713"], osmIds.Take(3));
+            Assert.Contains("way/905647493", osmIds);
+            Assert.Equal(0, narrowDocument.RootElement.GetProperty("features").GetArrayLength());
+        }
+
+        [Fact(DisplayName = "Subway API - complex 20 is the BMT City Hall platform; 622 has Brooklyn Bridge-City Hall's, not it")]
+        public async Task Outlines_CityHallComplexes()
+        {
+            using var bmt = await GetAsync("/api/v1/Subway/outlines?complexes=20");
+            using var brooklynBridge = await GetAsync("/api/v1/Subway/outlines?complexes=622");
+
+            using var bmtDocument = await ReadJsonAsync(bmt);
+            using var brooklynBridgeDocument = await ReadJsonAsync(brooklynBridge);
+
+            var cityHall = Assert.Single(bmtDocument.RootElement.GetProperty("features").EnumerateArray()).GetProperty("properties");
+            Assert.Equal("way/907577713", cityHall.GetProperty("osmId").GetString());
+            Assert.Equal("City Hall", cityHall.GetProperty("name").GetString());
+            Assert.Equal("platform", cityHall.GetProperty("kind").GetString());
+            Assert.Equal(20, cityHall.GetProperty("complexId").GetInt32());
+
+            var properties = brooklynBridgeDocument.RootElement.GetProperty("features").EnumerateArray().Select(f => f.GetProperty("properties")).ToList();
+            var osmIds = properties.Select(p => p.GetProperty("osmId").GetString()).ToList();
+            Assert.Contains("way/905647492", osmIds);
+            Assert.Contains("way/905647493", osmIds);
+            Assert.DoesNotContain("way/907577713", osmIds);
+            Assert.Equal(2, properties.Count(p => p.GetProperty("name").GetString()!.StartsWith("Brooklyn Bridge-City Hall", StringComparison.Ordinal)));
+
+            // A closed station and its track have no complex, so complexes= never returns them
+            Assert.All(properties, p => Assert.Equal(622, p.GetProperty("complexId").GetInt32()));
+        }
+
+        [Fact(DisplayName = "Subway API - an unknown complex has no outlines")]
+        public async Task Outlines_UnknownComplex()
+        {
+            using var response = await GetAsync("/api/v1/Subway/outlines?complexes=99999");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = await ReadJsonAsync(response);
+            Assert.Equal(0, document.RootElement.GetProperty("features").GetArrayLength());
+            Assert.Equal("© OpenStreetMap contributors", document.RootElement.GetProperty("attribution").GetString());
+        }
+
+        [Theory(DisplayName = "Subway API - bad outlines input is a 400 that names the problem")]
+        [InlineData("/api/v1/Subway/outlines", "complexes", "exactly one of complexes")]
+        [InlineData("/api/v1/Subway/outlines?complexes=611&near=40.80,-73.96", "complexes", "exactly one of complexes")]
+        [InlineData("/api/v1/Subway/outlines?complexes=", "complexes", "exactly one of complexes")]
+        [InlineData("/api/v1/Subway/outlines?complexes=,", "complexes", "one or more MTA complex ids")]
+        [InlineData("/api/v1/Subway/outlines?complexes=611,x", "complexes", "'x' is not an MTA complex id")]
+        [InlineData("/api/v1/Subway/outlines?complexes=0", "complexes", "'0' is not an MTA complex id")]
+        [InlineData("/api/v1/Subway/outlines?complexes=611&radius=100", "radius", "radius goes with near")]
+        [InlineData("/api/v1/Subway/outlines?near=40.80", "near", "is not one lat,lon point")]
+        [InlineData("/api/v1/Subway/outlines?near=40.80,-200", "near", "is out of range")]
+        [InlineData("/api/v1/Subway/outlines?near=40.80,-73.96&radius=0.5", "radius", "1 to 1000")]
+        [InlineData("/api/v1/Subway/outlines?near=40.80,-73.96&radius=1001", "radius", "1 to 1000")]
+        [InlineData("/api/v1/Subway/outlines?near=40.80,-73.96&radius=NaN", "radius", "1 to 1000")]
+        [InlineData("/api/v1/Subway/outlines?near=40.80,-73.96&radius=wide", "radius", "not valid")]
+        public async Task Outlines_BadRequest(string uri, string field, string message)
+        {
+            await AssertBadRequest(uri, field, message);
+        }
+
+        [Fact(DisplayName = "Subway API - more than 300 outline complexes is a 400")]
+        public async Task Outlines_TooManyComplexes()
+        {
+            var complexes = string.Join(',', Enumerable.Range(1, 301));
+
+            await AssertBadRequest($"/api/v1/Subway/outlines?complexes={complexes}", "complexes", "the most is 300");
         }
 
         private async Task AssertBadRequest(string uri, string field, string message)

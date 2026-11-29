@@ -121,11 +121,12 @@ void AddServices()
     });
     services.AddScoped<StreetLineService>();
 
-    // Subway services, lines, nearby stations and entrances (api/v1/Subway)
+    // Subway services, lines, nearby stations, entrances and outlines (api/v1/Subway)
     services.AddSingleton<SubwayLineCache>();
     services.AddScoped<SubwayRouteService>();
     services.AddScoped<SubwayStationLookupService>();
     services.AddScoped<SubwayEntranceService>();
+    services.AddScoped<SubwayOutlineService>();
 
     services.AddScoped<FlatFileResolver>(serviceProvider => key =>
     {
