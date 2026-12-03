@@ -54,6 +54,8 @@ class SectionsTest(unittest.TestCase):
         self.assertEqual([s for s, _ in rows], ["2", "10", "N"])
 
     def test_rejects_blank_repeated_and_points(self):
+        with self.assertRaisesRegex(ValueError, "no sections"):
+            fcs.sections({"type": "FeatureCollection", "features": []})
         with self.assertRaisesRegex(ValueError, "no number"):
             fcs.sections(collection(""))
         with self.assertRaisesRegex(ValueError, "repeated: 5"):

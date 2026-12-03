@@ -4,8 +4,8 @@
 Green-Wood publishes its burial sections on its own ArcGIS server ("Grave Lot Sections",
 credited to Alliance for Public Gardens GIS, Green-Wood Cemetery). This script takes a
 snapshot: it queries every section as GeoJSON in WGS 84 and writes a shapefile with a
-UTF-8 .cpg, one polygon per section, sorted by section (1, 2, ... 207, 197A, then the
-lettered and named sections). The fields are
+UTF-8 .cpg, one polygon per section, sorted by section (1, 2, ... 197, 197A, 198, ... 207,
+then the lettered and named sections). The fields are
 
     section   the section as the cemetery writes it: 35, 197A, N, ARBOR
     name      "Section 35", the title a map shows for it
@@ -68,9 +68,12 @@ def section_order(section: str) -> tuple:
 
 
 def sections(collection: dict) -> list[tuple[str, dict]]:
-    """(section, geometry) per feature, sorted; fails on a blank, repeated or non-polygon section."""
+    """(section, geometry) per feature, sorted; fails on no sections, or a blank, repeated or non-polygon one."""
+    features = collection.get("features") or []
+    if not features:
+        raise ValueError("the server returned no sections")
     rows = []
-    for feature in collection.get("features", []):
+    for feature in features:
         section = str((feature.get("properties") or {}).get("section") or "").strip().upper()
         geometry = feature.get("geometry") or {}
         if not section:
