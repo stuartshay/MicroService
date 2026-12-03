@@ -108,4 +108,24 @@ namespace MicroService.Service.Mappings
             };
         }
     }
+
+    public class CemeterySectionShapeProfile : ShapeProfile<CemeterySectionShape>
+    {
+        protected CemeterySectionShapeProfile()
+        {
+        }
+
+        public static CemeterySectionShape Map(Feature src)
+        {
+            ArgumentNullException.ThrowIfNull(src);
+            return new CemeterySectionShape
+            {
+                Section = GetString(src, "section"),
+                Name = GetString(src, "name"),
+                Cemetery = GetString(src, "cemetery"),
+                BoundingBox = MapBoundingBox(src.BoundingBox),
+                Geometry = src.Geometry,
+            };
+        }
+    }
 }

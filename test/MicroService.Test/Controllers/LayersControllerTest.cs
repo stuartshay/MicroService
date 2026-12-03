@@ -27,7 +27,10 @@ namespace MicroService.Test.Controllers
             Assert.Equal("public, max-age=86400", response.Headers.CacheControl?.ToString());
             using var document = await ReadJsonAsync(response);
             var layers = document.RootElement.EnumerateArray().ToList();
-            Assert.Equal(7, layers.Count);
+            Assert.Equal(8, layers.Count);
+            var sections = layers.Single(l => l.GetProperty("key").GetString() == "CemeterySections");
+            Assert.Equal(227, sections.GetProperty("features").GetInt32());
+            Assert.Equal("Green-Wood Cemetery (Alliance for Public Gardens GIS)", sections.GetProperty("source").GetString());
             var libraries = layers.Single(l => l.GetProperty("key").GetString() == "Libraries");
             Assert.Equal("point", libraries.GetProperty("geometry").GetString());
             Assert.Equal("2016-06-22", libraries.GetProperty("dataUpdated").GetString());

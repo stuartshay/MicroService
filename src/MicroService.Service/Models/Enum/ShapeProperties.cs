@@ -93,7 +93,7 @@ namespace MicroService.Service.Models.Enum
         [ShapeStyle(Color.Blue)]
         SubwayServiceLines,
 
-        // Map layers (docs/map-layers-plan.md), exported from NYC Open Data in WGS 84 by
+        // Map layers (docs/archive/map-layers-plan-2026-11.md), exported from NYC Open Data in WGS 84 by
         // scripts/refresh-shapes.py
         [Description("Privately Owned Public Spaces")]
         [Shape("Privately_Owned_Public_Spaces/WGS84", "POPS", Datum.Wgs84)]
@@ -114,5 +114,12 @@ namespace MicroService.Service.Models.Enum
         [Shape("Post_Offices/WGS84", "Post_Offices", Datum.Wgs84)]
         [ShapeStyle(Color.Red)]
         PostOffices,
+
+        // Green-Wood Cemetery's burial sections, a credited snapshot of the cemetery's own
+        // outlines (docs/cemetery-sections-plan.md), written by scripts/fetch-cemetery-sections.py
+        [Description("Cemetery Sections")]
+        [Shape("Cemetery_Sections/WGS84", "Cemetery_Sections", Datum.Wgs84)]
+        [ShapeStyle(Color.Grey)]
+        CemeterySections,
     }
 }

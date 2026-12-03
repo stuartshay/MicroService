@@ -87,7 +87,8 @@ namespace MicroService.Service.Services.Layers
 
         /// <summary>
         /// The layer's features whose outline touches the box, as a GeoJSON FeatureCollection; each
-        /// feature has the properties title and, when it has any, details (label to value).
+        /// feature has the properties title, label when the layer has a label field (the short text
+        /// the map writes on it) and, when it has any, details (label to value).
         /// </summary>
         public string GetGeoJson(LayerDefinition layer, LayerBox box)
         {
@@ -125,6 +126,11 @@ namespace MicroService.Service.Services.Layers
         private static AttributesTable Properties(LayerDefinition layer, IFeature feature)
         {
             var properties = new AttributesTable { { "title", Text(feature, layer.TitleField) } };
+            if (layer.LabelField is not null && Text(feature, layer.LabelField) is { Length: > 0 } label)
+            {
+                properties.Add("label", label);
+            }
+
             var details = layer.Details
                 .Select(d => (d.Label, Value: Text(feature, d.Field)))
                 .Where(d => d.Value.Length > 0)

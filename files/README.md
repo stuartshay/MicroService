@@ -38,6 +38,7 @@ in the refresh plan's inventory on 2026-11-01.
 | `Greenstreets` | `Greenstreets/WGS84/Greenstreets` | WGS84 | `mk9u-qu7i` (map view `vzj6-pcjy`), 2,755, added 2026-11-22 |
 | `Libraries` | `Libraries/WGS84/Libraries` | WGS84 | `feuq-due4` (map view `p4pf-fyc4`), 216, data last updated 2016, added 2026-11-22 |
 | `PostOffices` | `Post_Offices/WGS84/Post_Offices` | WGS84 | `bdha-6eqy` (map view `gpxw-bq7a`), 230, data last updated 2014, added 2026-11-22 |
+| `CemeterySections` | `Cemetery_Sections/WGS84/Cemetery_Sections` | WGS84 | Green-Wood Cemetery's own section outlines (Alliance for Public Gardens GIS, Green-Wood Cemetery), 227 sections, snapshot 2026-12-03 by `scripts/fetch-cemetery-sections.py` |
 
 `scripts/refresh-shapes.py` refreshes the borough, Historic Districts, Scenic Landmarks,
 the four map layer shapes and the subway entrances (`Subway`, from data.ny.gov) from their
@@ -53,6 +54,12 @@ and the rows sorted by station and position, as the export's order changes betwe
 Each entrance's station and complex ids are checked against `Stations.csv` (by station id and
 name, else by GTFS stop id): the 2024 export has 12 strays, such as five 61 St-Woodside
 entrances in complexes 457-461, and the script prints each one it corrects.
+
+`scripts/fetch-cemetery-sections.py` writes `CemeterySections` from Green-Wood's ArcGIS
+server (`Hosted/Grave_Lot_Sections`), sorted by section, with `section` (35, 197A, N, ARBOR),
+`name` (Section 35) and `cemetery`. It is a credited snapshot (owner decision 2026-12-03, the
+[cemetery sections plan](../docs/cemetery-sections-plan.md)); `--check` compares a fresh
+download with the file.
 
 The 2014 ZIP file isn't refreshed, so codes the Postal Service has since retired are
 replaced in its `.dbf` by `scripts/fix-zip-codes.py` (the outline stays): 10048, the

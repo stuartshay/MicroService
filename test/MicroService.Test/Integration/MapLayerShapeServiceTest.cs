@@ -7,7 +7,7 @@ using Xunit;
 namespace MicroService.Test.Integration
 {
     /// <summary>
-    /// The map layer shapes (docs/map-layers-plan.md) and the refreshed landmark shapes, read from files/.
+    /// The map layer shapes (docs/archive/map-layers-plan-2026-11.md) and the refreshed landmark shapes, read from files/.
     /// </summary>
     [Trait("Category", "Integration")]
     public class MapLayerShapeServiceTest : IClassFixture<ShapeServiceFixture>
@@ -28,6 +28,31 @@ namespace MicroService.Test.Integration
             Assert.Equal(2755, Service<GreenstreetsService>().GetFeatures().Count);
             Assert.Equal(216, Service<LibrariesService>().GetFeatures().Count);
             Assert.Equal(230, Service<PostOfficesService>().GetFeatures().Count);
+        }
+
+        [Fact(DisplayName = "Map layers - Green-Wood's 227 sections load, and a lot's position finds its section")]
+        public void CemeterySections_FoundByPoint()
+        {
+            var service = Service<CemeterySectionsService>();
+            Assert.Equal(227, service.GetFeatures().Count);
+
+            // Horace Greeley's lot (Section 35, Lot 2344) and the Brooklyn Theatre Fire lot (Section N, Lot 22427)
+            var greeley = service.GetFeatureLookup(-73.99646779, 40.65280284, Datum.Wgs84);
+            Assert.Equal("35", greeley?.Section);
+            Assert.Equal("Section 35", greeley?.Name);
+            Assert.Equal("Green-Wood Cemetery", greeley?.Cemetery);
+            Assert.Equal("N", service.GetFeatureLookup(-73.99332767, 40.6576532, Datum.Wgs84)?.Section);
+        }
+
+        [Fact(DisplayName = "Map layers - a cemetery section is found by its number, as a feature with its fields and color")]
+        public void CemeterySections_FoundByAttribute()
+        {
+            var feature = Assert.Single(Service<CemeterySectionsService>().GetFeatureCollection([new("section", "35")]));
+
+            Assert.Equal("Section 35", feature.Attributes["Name"]);
+            Assert.Equal("Green-Wood Cemetery", feature.Attributes["Cemetery"]);
+            Assert.Equal("grey", feature.Attributes["ShapeColor"]);
+            Assert.Equal("Polygon", feature.Geometry.GeometryType);
         }
 
         [Fact(DisplayName = "Map layers - a point lookup finds the nearest library, post office and POPS, in either datum")]

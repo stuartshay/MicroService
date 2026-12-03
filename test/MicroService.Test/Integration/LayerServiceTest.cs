@@ -30,6 +30,7 @@ namespace MicroService.Test.Integration
 
             Assert.True(feature.Attributes.Exists(layer.TitleField), $"{key} has no {layer.TitleField}");
             Assert.All(layer.Details, d => Assert.True(feature.Attributes.Exists(d.Field), $"{key} has no {d.Field}"));
+            Assert.True(layer.LabelField is null || feature.Attributes.Exists(layer.LabelField), $"{key} has no {layer.LabelField}");
             Assert.Matches("^#[0-9A-F]{6}$", layer.Color);
             // The service draws shapes as they are stored, so a layer must be WGS84
             Assert.Equal(MicroService.Service.Models.Enum.Attributes.Datum.Wgs84, ShapeRegistry.GetByKey(layer.Shape).Datum);
@@ -80,6 +81,22 @@ namespace MicroService.Test.Integration
             var drawn = manhattan.GetProperty("geometry").GetProperty("coordinates").EnumerateArray().Sum(p => p.EnumerateArray().Sum(r => r.GetArrayLength()));
             var stored = _fixture.BoroughBoundariesService.GetFeatures().Single(f => Convert.ToInt32(f.Attributes["BoroCode"]) == 1).Geometry.NumPoints;
             Assert.InRange(drawn, 1, stored - 1);
+        }
+
+        [Fact(DisplayName = "Layers - cemetery sections carry the section as a label, and only layers with a label field have one")]
+        public void CemeterySections_HaveLabels()
+        {
+            // Around Horace Greeley's lot, Section 35, Lot 2344
+            using var document = Features("CemeterySections", new LayerBox(-73.9966, 40.6527, -73.9963, 40.6529));
+
+            var greeley = document.RootElement.GetProperty("features").EnumerateArray()
+                .Single(f => f.GetProperty("properties").GetProperty("label").GetString() == "35");
+            Assert.Equal("Section 35", greeley.GetProperty("properties").GetProperty("title").GetString());
+            Assert.Equal("Green-Wood Cemetery", greeley.GetProperty("properties").GetProperty("details").GetProperty("Cemetery").GetString());
+
+            using var districts = Features("HistoricDistricts", new LayerBox(-73.9990, 40.6930, -73.9930, 40.6970));
+            Assert.All(districts.RootElement.GetProperty("features").EnumerateArray(),
+                f => Assert.False(f.GetProperty("properties").TryGetProperty("label", out _)));
         }
 
         private JsonDocument Features(string key, LayerBox box) => JsonDocument.Parse(_service.GetGeoJson(LayerCatalog.Find(key)!, box));
