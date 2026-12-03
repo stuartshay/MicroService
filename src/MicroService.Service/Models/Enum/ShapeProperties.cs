@@ -93,7 +93,7 @@ namespace MicroService.Service.Models.Enum
         [ShapeStyle(Color.Blue)]
         SubwayServiceLines,
 
-        // Map layers (docs/map-layers-plan.md), exported from NYC Open Data in WGS 84 by
+        // Map layers (docs/archive/map-layers-plan-2026-11.md), exported from NYC Open Data in WGS 84 by
         // scripts/refresh-shapes.py
         [Description("Privately Owned Public Spaces")]
         [Shape("Privately_Owned_Public_Spaces/WGS84", "POPS", Datum.Wgs84)]

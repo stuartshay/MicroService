@@ -11,7 +11,7 @@ namespace MicroService.Service.Services.Layers
     public sealed record LayerDetail(string Label, string Field);
 
     /// <summary>
-    /// A shape a map can draw as a layer (docs/map-layers-plan.md): its name, geometry, color,
+    /// A shape a map can draw as a layer (docs/archive/map-layers-plan-2026-11.md): its name, geometry, color,
     /// the field that names a feature and the details a click shows. A layer with a label field
     /// gives each feature a short label the map writes on it, such as a cemetery section's number
     /// (docs/cemetery-sections-plan.md).

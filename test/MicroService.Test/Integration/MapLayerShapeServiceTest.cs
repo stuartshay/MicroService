@@ -7,7 +7,7 @@ using Xunit;
 namespace MicroService.Test.Integration
 {
     /// <summary>
-    /// The map layer shapes (docs/map-layers-plan.md) and the refreshed landmark shapes, read from files/.
+    /// The map layer shapes (docs/archive/map-layers-plan-2026-11.md) and the refreshed landmark shapes, read from files/.
     /// </summary>
     [Trait("Category", "Integration")]
     public class MapLayerShapeServiceTest : IClassFixture<ShapeServiceFixture>
@@ -42,6 +42,17 @@ namespace MicroService.Test.Integration
             Assert.Equal("Section 35", greeley?.Name);
             Assert.Equal("Green-Wood Cemetery", greeley?.Cemetery);
             Assert.Equal("N", service.GetFeatureLookup(-73.99332767, 40.6576532, Datum.Wgs84)?.Section);
+        }
+
+        [Fact(DisplayName = "Map layers - a cemetery section is found by its number, as a feature with its fields and color")]
+        public void CemeterySections_FoundByAttribute()
+        {
+            var feature = Assert.Single(Service<CemeterySectionsService>().GetFeatureCollection([new("section", "35")]));
+
+            Assert.Equal("Section 35", feature.Attributes["Name"]);
+            Assert.Equal("Green-Wood Cemetery", feature.Attributes["Cemetery"]);
+            Assert.Equal("grey", feature.Attributes["ShapeColor"]);
+            Assert.Equal("Polygon", feature.Geometry.GeometryType);
         }
 
         [Fact(DisplayName = "Map layers - a point lookup finds the nearest library, post office and POPS, in either datum")]
