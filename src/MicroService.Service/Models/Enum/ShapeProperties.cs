@@ -114,5 +114,12 @@ namespace MicroService.Service.Models.Enum
         [Shape("Post_Offices/WGS84", "Post_Offices", Datum.Wgs84)]
         [ShapeStyle(Color.Red)]
         PostOffices,
+
+        // Green-Wood Cemetery's burial sections, a credited snapshot of the cemetery's own
+        // outlines (docs/cemetery-sections-plan.md), written by scripts/fetch-cemetery-sections.py
+        [Description("Cemetery Sections")]
+        [Shape("Cemetery_Sections/WGS84", "Cemetery_Sections", Datum.Wgs84)]
+        [ShapeStyle(Color.Grey)]
+        CemeterySections,
     }
 }

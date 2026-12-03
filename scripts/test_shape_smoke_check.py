@@ -23,6 +23,7 @@ ANSWERS = {
     "Greenstreets": {"propertyNumber": "QZ757"},
     "Libraries": {"name": "Jefferson Market"},
     "PostOffices": {"name": "Grand Central Station"},
+    "CemeterySections": {"section": "35"},
 }
 # What production answers for each flat file (only the fields the check reads)
 FLAT_FILES = {

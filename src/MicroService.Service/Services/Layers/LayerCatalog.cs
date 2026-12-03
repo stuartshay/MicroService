@@ -12,7 +12,9 @@ namespace MicroService.Service.Services.Layers
 
     /// <summary>
     /// A shape a map can draw as a layer (docs/map-layers-plan.md): its name, geometry, color,
-    /// the field that names a feature and the details a click shows.
+    /// the field that names a feature and the details a click shows. A layer with a label field
+    /// gives each feature a short label the map writes on it, such as a cemetery section's number
+    /// (docs/cemetery-sections-plan.md).
     /// </summary>
     public sealed record LayerDefinition(
         ShapeProperties Shape,
@@ -22,7 +24,8 @@ namespace MicroService.Service.Services.Layers
         string Source,
         string DataUpdated,
         string TitleField,
-        IReadOnlyList<LayerDetail> Details)
+        IReadOnlyList<LayerDetail> Details,
+        string? LabelField = null)
     {
         public string Key => Shape.ToString();
     }
@@ -58,6 +61,9 @@ namespace MicroService.Service.Services.Layers
             new(ShapeProperties.PostOffices, "Post Offices", Point, "#DC2626",
                 "NYC Open Data bdha-6eqy", "2014-11-18", "name",
                 [new("Street", "streetname"), new("ZIP code", "zip")]),
+            new(ShapeProperties.CemeterySections, "Cemetery Sections", Polygon, "#BE185D",
+                "Green-Wood Cemetery (Alliance for Public Gardens GIS)", "2026-12-03", "name",
+                [new("Cemetery", "cemetery")], LabelField: "section"),
         ];
 
         private static readonly Dictionary<string, LayerDefinition> ByKey =

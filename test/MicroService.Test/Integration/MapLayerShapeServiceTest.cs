@@ -30,6 +30,20 @@ namespace MicroService.Test.Integration
             Assert.Equal(230, Service<PostOfficesService>().GetFeatures().Count);
         }
 
+        [Fact(DisplayName = "Map layers - Green-Wood's 227 sections load, and a lot's position finds its section")]
+        public void CemeterySections_FoundByPoint()
+        {
+            var service = Service<CemeterySectionsService>();
+            Assert.Equal(227, service.GetFeatures().Count);
+
+            // Horace Greeley's lot (Section 35, Lot 2344) and the Brooklyn Theatre Fire lot (Section N, Lot 22427)
+            var greeley = service.GetFeatureLookup(-73.99646779, 40.65280284, Datum.Wgs84);
+            Assert.Equal("35", greeley?.Section);
+            Assert.Equal("Section 35", greeley?.Name);
+            Assert.Equal("Green-Wood Cemetery", greeley?.Cemetery);
+            Assert.Equal("N", service.GetFeatureLookup(-73.99332767, 40.6576532, Datum.Wgs84)?.Section);
+        }
+
         [Fact(DisplayName = "Map layers - a point lookup finds the nearest library, post office and POPS, in either datum")]
         public void PointShapes_FindTheNearest()
         {
