@@ -16,10 +16,10 @@ tool looks up a lot's position from its section and lot number.
 
 | # | Phase | Repository | Status |
 | --- | --- | --- | --- |
-| 1 | `CemeterySections` shape and layer, with the section as each feature's `label` | MicroService #600 | ![Live](https://img.shields.io/badge/Live-brightgreen) 2026-12-03 |
-| 2 | Maps accept the `CemeterySections` layer | NavigatorMapsAPI #140 | ![Live](https://img.shields.io/badge/Live-brightgreen) 2026-12-03 |
-| 3 | Write each feature's label on the map, and the layer's credit in the legend | NavigatorMaps.UI #348 | ![Live](https://img.shields.io/badge/Live-brightgreen) 2026-12-03 |
-| 4 | The layer in `create_map` and `update_map`; a `cemetery_lot` tool (section and lot to position) | Navigator.MCP #77 | ![Live](https://img.shields.io/badge/Live-brightgreen) 2026-12-03 |
+| 1 | `CemeterySections` shape and layer, with the section as each feature's `label` | [MicroService #600](https://github.com/stuartshay/MicroService/pull/600) | ![Live](https://img.shields.io/badge/Live-brightgreen) 2026-12-03 |
+| 2 | Maps accept the `CemeterySections` layer | [NavigatorMapsAPI #140](https://github.com/stuartshay/NavigatorMapsAPI/pull/140) | ![Live](https://img.shields.io/badge/Live-brightgreen) 2026-12-03 |
+| 3 | Write each feature's label on the map, and the layer's credit in the legend | [NavigatorMaps.UI #348](https://github.com/stuartshay/NavigatorMaps.UI/pull/348) | ![Live](https://img.shields.io/badge/Live-brightgreen) 2026-12-03 |
+| 4 | The layer in `create_map` and `update_map`; a `cemetery_lot` tool (section and lot to position) | [Navigator.MCP #77](https://github.com/stuartshay/Navigator.MCP/pull/77) | ![Live](https://img.shields.io/badge/Live-brightgreen) 2026-12-03 |
 | 5 | Turn the layer on for the Green-Wood map; check the Green-Wood pins against their lots | Claude, through the MCP | ![Done](https://img.shields.io/badge/Done-blue) 2026-12-03 |
 | 6 | Find the section and lot of the graves phase 5 could not place, on Find a Grave | Owner, then Claude | ![Owner step](https://img.shields.io/badge/Owner%20step-orange) |
 
