@@ -3,6 +3,7 @@ using Asp.Versioning.ApiExplorer;
 using MicroService.Service.Configuration;
 using MicroService.Service.Models.Enum;
 using MicroService.WebApi.Services.Cron;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
 using System.Diagnostics.CodeAnalysis;
@@ -111,6 +112,29 @@ namespace MicroService.WebApi.Extensions
              });
 
             return services;
+        }
+
+        /// <summary>
+        ///     On Cloud Run, takes the request scheme from the X-Forwarded-Proto header its front end sets.
+        ///     TLS ends in front of the container, so without this every request reads as http and the
+        ///     OpenAPI document's server URL is http, which the https Swagger page cannot call.
+        ///     Only the scheme is forwarded: the client IP and host stay as the container sees them.
+        /// </summary>
+        /// <param name="app"></param>
+        /// <param name="environment"></param>
+        public static IApplicationBuilder UseCloudRunForwardedProto(this IApplicationBuilder app, IHostEnvironment environment)
+        {
+            if (environment.IsEnvironment("CloudRun"))
+            {
+                var options = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedProto };
+
+                // Cloud Run's front end has no fixed address to list as a known proxy
+                options.KnownIPNetworks.Clear();
+                options.KnownProxies.Clear();
+                app.UseForwardedHeaders(options);
+            }
+
+            return app;
         }
 
         /// <summary>
