@@ -168,6 +168,7 @@ void SetupApp()
 {
     var config = configuration.Get<MicroService.Common.Configuration.ApplicationOptions>();
 
+    app.UseCloudRunForwardedProto(app.Environment);
     app.UseHttpsRedirectionOutsideCloudRun(app.Environment);
     app.UseStaticFiles();
     app.UseRouting();
