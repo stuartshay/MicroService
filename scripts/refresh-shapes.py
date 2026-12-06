@@ -16,6 +16,7 @@ can sort its rows, for an export that comes in no fixed order.
     python3 scripts/refresh-shapes.py --check                    # compare every shape, write nothing
     python3 scripts/refresh-shapes.py HistoricDistricts Libraries
     python3 scripts/refresh-shapes.py Subway                     # MTA subway entrances and exits
+    python3 scripts/refresh-shapes.py NeighborhoodTabulationAreas  # 2020 NTAs in WGS 84
 
 For each shape it prints the rows before and after and the keys added, dropped and kept.
 """
@@ -216,6 +217,27 @@ SHAPES: dict[str, Shape] = {
         key="lp_number",
         keep_dropped=True,
         source_crs="EPSG:2263",
+    ),
+    # The 2020 NTAs move from DCP's 2021 State Plane release (nynta2020) to the WGS 84 export,
+    # for neighborhood map outlines (NavigatorMapsAPI docs/map-outlines-plan.md), with the field
+    # names (and types) of the release the mapping profile reads. The export is lon/lat.
+    "NeighborhoodTabulationAreas": Shape(
+        dataset="9nt8-h7nd",
+        target="Neighborhood_Tabulation_Areas/WGS84/nynta2020",
+        fields=(
+            Field("BoroCode", "N", 5, 0, "borocode", whole),
+            Field("BoroName", "C", 13, 0, "boroname", text),
+            Field("CountyFIPS", "C", 3, 0, "countyfips", text),
+            Field("NTA2020", "C", 6, 0, "nta2020", text),
+            Field("NTAName", "C", 75, 0, "ntaname", text),
+            Field("NTAAbbrev", "C", 10, 0, "ntaabbrev", text),
+            Field("NTAType", "C", 1, 0, "ntatype", text),
+            Field("CDTA2020", "C", 4, 0, "cdta2020", text),
+            Field("CDTAName", "C", 75, 0, "cdtaname", text),
+            Field("Shape_Leng", "F", 19, 11, "shape_leng", number),
+            Field("Shape_Area", "F", 19, 11, "shape_area", number),
+        ),
+        key="NTA2020",
     ),
     "PrivatelyOwnedPublicSpaces": Shape(
         dataset="rvih-nhyn", target="Privately_Owned_Public_Spaces/WGS84/POPS", key="pops_numbe"),

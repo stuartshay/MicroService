@@ -58,6 +58,7 @@ check Greenstreets -73.84840 40.57580 Wgs84 .propertyNumber QZ757 "Rockaway Beac
 check Libraries -73.99900 40.73450 Wgs84 .name "Jefferson Market" "Jefferson Market Library"
 check PostOffices -73.97550 40.75330 Wgs84 .name "Grand Central Station" "Grand Central Station post office"
 check CemeterySections -73.99647 40.65280 Wgs84 .section 35 "Horace Greeley's lot, Green-Wood"
+check NeighborhoodTabulationAreas -73.9982 40.7136 Wgs84 .ntaName "Chinatown-Two Bridges" "Chatham Square"
 check Subway 1021192.94 212550.02 Nad83 .stopName "Junction Blvd" "Junction Blvd (NAD83)"
 check_flat_file SubwayStationLocations 'map(select(.stationId == 1))[0].stopName' "Astoria-Ditmars Blvd" "station 1"
 check_flat_file SubwayStationComplex 'map(select(.complexId == 601))[0].complexName' "14 St / 6 Av" "complex 601"

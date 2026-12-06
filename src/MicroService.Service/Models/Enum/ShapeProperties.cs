@@ -46,7 +46,7 @@ namespace MicroService.Service.Models.Enum
         Neighborhoods,
 
         [Description("Neighborhood Tabulation Areas 2020")]
-        [Shape("Neighborhood_Tabulation_Areas", "nynta2020", Datum.Nad83)]
+        [Shape("Neighborhood_Tabulation_Areas/WGS84", "nynta2020", Datum.Wgs84)]
         [ShapeStyle(Color.Blue)]
         NeighborhoodTabulationAreas,
 

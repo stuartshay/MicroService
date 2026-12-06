@@ -25,7 +25,7 @@ in the refresh plan's inventory on 2026-11-01.
 | `IndividualLandmarkHistoricDistricts` | `LPC_Individual_Landmark_and_Historic_Building_Database/…_20231209` | WGS84 | `gpmc-yuvp` |
 | `NationalRegisterHistoricPlaces` | `National_Register_ Historic_Places/WGS84/HRHP` | WGS84 | Not on NYC Open Data; origin unknown |
 | `Neighborhoods` | `Neighborhoods/nynta` | NAD83 | 2010 Neighborhood Tabulation Areas, retired |
-| `NeighborhoodTabulationAreas` | `Neighborhood_Tabulation_Areas/nynta2020` | NAD83 | `9nt8-h7nd` |
+| `NeighborhoodTabulationAreas` | `Neighborhood_Tabulation_Areas/WGS84/nynta2020` | WGS84 | `9nt8-h7nd`, 262 areas, refreshed 2026-12-06 (data updated 2026-11-02); replaces DCP's 2021 State Plane release |
 | `NypdPolicePrecincts` | `NYPD_Police_Precincts/nypp` | NAD83 | `y76i-bdw7` |
 | `NypdSectors` | `NYPD_Sectors/NYPD_Sectors` | NAD83 | `5rqd-h5ci` |
 | `NychaDevelopments` | `NYCHA_Developments/NYCHA_Developments` | NAD83 | `phvi-damg` |
@@ -41,8 +41,9 @@ in the refresh plan's inventory on 2026-11-01.
 | `CemeterySections` | `Cemetery_Sections/WGS84/Cemetery_Sections` | WGS84 | Green-Wood Cemetery's own section outlines (Alliance for Public Gardens GIS, Green-Wood Cemetery), 227 sections, snapshot 2026-12-03 by `scripts/fetch-cemetery-sections.py` |
 
 `scripts/refresh-shapes.py` refreshes the borough, Historic Districts, Scenic Landmarks,
-the four map layer shapes and the subway entrances (`Subway`, from data.ny.gov) from their
-Open Data exports (`--check` compares without writing),
+the 2020 NTAs (`NeighborhoodTabulationAreas`, with the field names of DCP's release:
+`NTA2020`, `NTAName`, `CDTA2020`, ...), the four map layer shapes and the subway entrances
+(`Subway`, from data.ny.gov) from their Open Data exports (`--check` compares without writing),
 for the [map layers plan](../docs/archive/map-layers-plan-2026-11.md). Historic Districts and Scenic
 Landmarks export in NY State Plane feet although their `.prj` says WGS 84, so the script
 reprojects them; it keeps the features the city's file no longer has (owner decision,

@@ -31,5 +31,35 @@ namespace MicroService.Test.Unit
             Assert.False(properties.TryGetProperty("details", out _));
             Assert.Equal(1, service.Count(LayerCatalog.Find("Libraries")!));
         }
+
+        [Fact(DisplayName = "Layer service - features by id come in the order asked, in any case; an unknown id adds nothing")]
+        public void Ids_MatchInAnyCaseInTheOrderAsked()
+        {
+            var reader = new Mock<IShapefileDataReaderService>();
+            reader.Setup(r => r.GetFeatures()).Returns(new List<Feature>
+            {
+                District("LP-00099", "Brooklyn Heights Historic District"),
+                District("LP-00768", "SoHo-Cast Iron Historic District"),
+            });
+            var service = new LayerService(_ => reader.Object);
+
+            using var document = JsonDocument.Parse(service.GetGeoJson(LayerCatalog.Find("HistoricDistricts")!, ["lp-00768", "LP-09999", "LP-00099"]));
+
+            var titles = document.RootElement.GetProperty("features").EnumerateArray()
+                .Select(f => f.GetProperty("properties").GetProperty("title").GetString()).ToList();
+            Assert.Equal(["SoHo-Cast Iron Historic District", "Brooklyn Heights Historic District"], titles);
+        }
+
+        [Fact(DisplayName = "Layer service - a layer without an id field can't be asked for ids")]
+        public void Ids_NeedAnIdField()
+        {
+            var service = new LayerService(_ => Mock.Of<IShapefileDataReaderService>());
+
+            Assert.Throws<ArgumentException>(() => service.GetGeoJson(LayerCatalog.Find("Libraries")!, ["x"]));
+        }
+
+        private static Feature District(string lpNumber, string name) =>
+            new(Factory.CreatePolygon([new(-74.0, 40.7), new(-73.99, 40.7), new(-73.99, 40.71), new(-74.0, 40.7)]),
+                new AttributesTable { { "lp_number", lpNumber }, { "area_name", name }, { "desdate", "" } });
     }
 }

@@ -14,7 +14,8 @@ namespace MicroService.Service.Services.Layers
     /// A shape a map can draw as a layer (docs/archive/map-layers-plan-2026-11.md): its name, geometry, color,
     /// the field that names a feature and the details a click shows. A layer with a label field
     /// gives each feature a short label the map writes on it, such as a cemetery section's number
-    /// (docs/cemetery-sections-plan.md).
+    /// (docs/cemetery-sections-plan.md). A layer with an id field can be asked for features by id,
+    /// such as an NTA code or an LP number (NavigatorMapsAPI docs/map-outlines-plan.md).
     /// </summary>
     public sealed record LayerDefinition(
         ShapeProperties Shape,
@@ -25,7 +26,8 @@ namespace MicroService.Service.Services.Layers
         string DataUpdated,
         string TitleField,
         IReadOnlyList<LayerDetail> Details,
-        string? LabelField = null)
+        string? LabelField = null,
+        string? IdField = null)
     {
         public string Key => Shape.ToString();
     }
@@ -45,10 +47,10 @@ namespace MicroService.Service.Services.Layers
                 "NYC Open Data gthc-hcne", "2026-11-02", "BoroName", []),
             new(ShapeProperties.HistoricDistricts, "Historic Districts", Polygon, "#B45309",
                 "NYC Open Data skyk-mpzq", "2026-06-18", "area_name",
-                [new("LP number", "lp_number"), new("Designated", "desdate")]),
+                [new("LP number", "lp_number"), new("Designated", "desdate")], IdField: "lp_number"),
             new(ShapeProperties.ScenicLandmarks, "Scenic Landmarks", Polygon, "#047857",
                 "NYC Open Data qexa-qpj6", "2026-06-18", "scen_lm_na",
-                [new("LP number", "lp_number"), new("Designated", "desdate")]),
+                [new("LP number", "lp_number"), new("Designated", "desdate")], IdField: "lp_number"),
             new(ShapeProperties.PrivatelyOwnedPublicSpaces, "Privately Owned Public Spaces", Point, "#7C3AED",
                 "NYC Open Data rvih-nhyn", "2026-11-05", "building_a",
                 [new("Building", "building_n"), new("Space", "public_spa"), new("Hours", "hour_of_ac"), new("Amenities", "amenities_")]),
@@ -64,6 +66,9 @@ namespace MicroService.Service.Services.Layers
             new(ShapeProperties.CemeterySections, "Cemetery Sections", Polygon, "#BE185D",
                 "Green-Wood Cemetery (Alliance for Public Gardens GIS)", "2026-12-03", "name",
                 [new("Cemetery", "cemetery")], LabelField: "section"),
+            new(ShapeProperties.NeighborhoodTabulationAreas, "Neighborhood Tabulation Areas", Polygon, "#0E7490",
+                "NYC Open Data 9nt8-h7nd", "2026-11-02", "NTAName",
+                [new("NTA code", "NTA2020"), new("CDTA", "CDTAName")], IdField: "NTA2020"),
         ];
 
         private static readonly Dictionary<string, LayerDefinition> ByKey =
