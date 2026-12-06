@@ -24,6 +24,7 @@ ANSWERS = {
     "Libraries": {"name": "Jefferson Market"},
     "PostOffices": {"name": "Grand Central Station"},
     "CemeterySections": {"section": "35"},
+    "NeighborhoodTabulationAreas": {"ntaName": "Chinatown-Two Bridges"},
 }
 # What production answers for each flat file (only the fields the check reads)
 FLAT_FILES = {

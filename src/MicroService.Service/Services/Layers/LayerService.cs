@@ -5,9 +5,11 @@ using NetTopologySuite.Geometries.Prepared;
 using NetTopologySuite.IO.Converters;
 using NetTopologySuite.Simplify;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace MicroService.Service.Services.Layers
 {
@@ -56,6 +58,44 @@ namespace MicroService.Service.Services.Layers
     }
 
     /// <summary>
+    /// The ids of a layer's features, such as NTA codes (MN0301) or LP numbers (LP-00768).
+    /// </summary>
+    public static partial class LayerIds
+    {
+        /// <summary>The most ids one request may name.</summary>
+        public const int MaxIds = 10;
+
+        /// <summary>
+        /// Up to <see cref="MaxIds"/> comma-separated ids of letters, digits and hyphens (at most 20
+        /// characters each), trimmed and without repeats in any case; otherwise null with the reason.
+        /// </summary>
+        public static IReadOnlyList<string>? Parse(string? text, out string? error)
+        {
+            error = null;
+            var parts = (text ?? string.Empty).Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Any(p => p.Length == 0))
+            {
+                error = "ids is a comma-separated list of feature ids, e.g. MN0301,MN0302.";
+            }
+            else if (parts.FirstOrDefault(p => !IdPattern().IsMatch(p)) is { } bad)
+            {
+                error = $"'{(bad.Length > 20 ? bad[..20] + "..." : bad)}' is not an id: ids have letters, digits and hyphens, at most 20 characters.";
+            }
+
+            var ids = parts.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (error is null && ids.Count > MaxIds)
+            {
+                error = $"ids may name at most {MaxIds} features.";
+            }
+
+            return error is null ? ids : null;
+        }
+
+        [GeneratedRegex("^[A-Za-z0-9-]{1,20}$")]
+        private static partial Regex IdPattern();
+    }
+
+    /// <summary>
     /// A layer's features in a box, shaped for drawing: WGS84, polygons simplified, coordinates
     /// rounded, and only a title and a few labelled details per feature.
     /// </summary>
@@ -69,6 +109,8 @@ namespace MicroService.Service.Services.Layers
 
         private const double MetresPerDegree = 111_320;
         private const int CoordinateDecimals = 6;
+
+        private static readonly GeometryFactory Factory = new(new PrecisionModel(), 4326);
 
         private static readonly JsonSerializerOptions GeoJsonOptions = new()
         {
@@ -95,23 +137,45 @@ namespace MicroService.Service.Services.Layers
             ArgumentNullException.ThrowIfNull(layer);
             ArgumentNullException.ThrowIfNull(box);
             var envelope = box.ToEnvelope();
-            var factory = new GeometryFactory(new PrecisionModel(), 4326);
-            var tolerance = SimplifyMetres / MetresPerDegree;
 
             // The envelope check is a quick first pass; a polygon's envelope can overlap the box
             // while the polygon itself doesn't (a bay between two shores), so the geometry decides
-            var area = PreparedGeometryFactory.Prepare(factory.ToGeometry(envelope));
+            var area = PreparedGeometryFactory.Prepare(Factory.ToGeometry(envelope));
             var touching = Features(layer)
                 .Where(f => f.Geometry.EnvelopeInternal.Intersects(envelope) && area.Intersects(f.Geometry))
                 .Take(MaxFeatures);
 
+            return Serialize(layer, touching);
+        }
+
+        /// <summary>
+        /// The layer's features with these ids (its id field, in any case), in the order the ids are
+        /// given, as the same GeoJSON FeatureCollection as a box gives. An id no feature has adds
+        /// nothing. The layer must have an id field.
+        /// </summary>
+        public string GetGeoJson(LayerDefinition layer, IReadOnlyList<string> ids)
+        {
+            ArgumentNullException.ThrowIfNull(layer);
+            ArgumentNullException.ThrowIfNull(ids);
+            if (layer.IdField is not { } idField)
+            {
+                throw new ArgumentException($"Layer {layer.Key} has no id field.", nameof(layer));
+            }
+
+            var byId = Features(layer).ToLookup(f => Text(f, idField), StringComparer.OrdinalIgnoreCase);
+            return Serialize(layer, ids.Select(id => id.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(id => byId[id]));
+        }
+
+        private static string Serialize(LayerDefinition layer, IEnumerable<IFeature> features)
+        {
+            var tolerance = SimplifyMetres / MetresPerDegree;
             var collection = new FeatureCollection();
-            foreach (var feature in touching)
+            foreach (var feature in features)
             {
                 var geometry = layer.Geometry == LayerCatalog.Polygon
                     ? DouglasPeuckerSimplifier.Simplify(feature.Geometry, tolerance)
                     : feature.Geometry;
-                collection.Add(new Feature(Round(geometry, factory), Properties(layer, feature)));
+                collection.Add(new Feature(Round(geometry, Factory), Properties(layer, feature)));
             }
 
             return JsonSerializer.Serialize(collection, GeoJsonOptions);

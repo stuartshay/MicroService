@@ -114,6 +114,32 @@ namespace MicroService.Test.Integration
             Assert.Equal(expected, result.Attributes["CDTAName"]);
         }
 
+        // Chatham Square (40.7136, -73.9982), in WGS84 degrees and in NY State Plane feet
+        [InlineData(-73.9982, 40.7136, Datum.Wgs84)]
+        [InlineData(984749.00, 199260.23, Datum.Nad83)]
+        [Theory(DisplayName = "Chatham Square is in MN0301 Chinatown-Two Bridges with either datum")]
+        public void Get_Geospatial_Point_Lookup_ChathamSquare(double x, double y, Datum datum)
+        {
+            var sut = _service.GetFeatureLookup(x, y, datum);
+
+            Assert.NotNull(sut);
+            Assert.Equal("MN0301", sut.NTA2020);
+            Assert.Equal("Chinatown-Two Bridges", sut.NTAName);
+            Assert.Equal("MN03", sut.CDTA2020);
+        }
+
+        [Fact(DisplayName = "The 2020 NTAs are the 262 areas, stored in WGS84 degrees")]
+        public void Shape_IsWgs84With262Areas()
+        {
+            var features = _service.GetFeatures();
+
+            Assert.Equal(262, features.Count);
+            Assert.Equal(262, features.Select(f => f.Attributes["NTA2020"]).Distinct().Count());
+            var bounds = _service.GetShapeProperties().Bounds;
+            Assert.InRange(bounds.MinX, -74.3, -73.6);
+            Assert.InRange(bounds.MaxY, 40.4, 41.0);
+        }
+
         [InlineData(1006187, 732036)]
         [Theory(DisplayName = "Get Geospatial Point Lookup Not Found")]
         [Trait("Category", "Integration")]

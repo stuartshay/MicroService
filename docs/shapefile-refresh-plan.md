@@ -31,7 +31,7 @@ Compared on 2026-11-01 against a fresh Open Data export
 | Shape (`ShapeProperties`) | Source | Rows (local → source) | Phase |
 | --- | --- | --- | --- |
 | `IndividualLandmarkHistoricDistricts` | `gpmc-yuvp` | 37,521 → 38,105 | 1 |
-| `NeighborhoodTabulationAreas` | `9nt8-h7nd` | 262 → 262 | 1 |
+| `NeighborhoodTabulationAreas` | `9nt8-h7nd` | 262 → 262 | Done 2026-12-06 (NavigatorMapsAPI map outlines plan; WGS 84 export) |
 | `BoroughBoundaries` | `gthc-hcne` | 5 → 5 | Done 2026-11-22 ([map layers plan](archive/map-layers-plan-2026-11.md); WGS 84 export) |
 | `NypdPolicePrecincts` | `y76i-bdw7` | 77 → 78 | 1 |
 | `IndividualLandmarkSite` | `buis-pvji` (map view `ts56-fkf5`) | 1,520 → 1,532 | 2 |

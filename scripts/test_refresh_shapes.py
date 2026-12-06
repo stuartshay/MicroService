@@ -168,6 +168,36 @@ class SubwayEntrancesTest(unittest.TestCase):
             rs.download("i9wp-a4ja", "example.com")
 
 
+class NeighborhoodTabulationAreasTest(unittest.TestCase):
+    """The 2020 NTAs (9nt8-h7nd): the WGS 84 export with the field names of DCP's release."""
+
+    export_fields = [["borocode", "N", 33, 31], ["boroname", "C", 254, 0], ["countyfips", "C", 254, 0],
+                     ["nta2020", "C", 254, 0], ["ntaname", "C", 254, 0], ["ntaabbrev", "C", 254, 0],
+                     ["ntatype", "C", 254, 0], ["cdta2020", "C", 254, 0], ["cdtaname", "C", 254, 0],
+                     ["shape_leng", "N", 33, 31], ["shape_area", "N", 33, 31]]
+
+    def test_is_the_wgs84_export(self):
+        shape = rs.SHAPES["NeighborhoodTabulationAreas"]
+        self.assertEqual(shape.dataset, "9nt8-h7nd")
+        self.assertEqual(shape.target, "Neighborhood_Tabulation_Areas/WGS84/nynta2020")
+        # The export is already lon/lat
+        self.assertIsNone(shape.source_crs)
+        self.assertFalse(shape.keep_dropped)
+
+    def test_fields_take_the_release_names_and_types(self):
+        shape = rs.SHAPES["NeighborhoodTabulationAreas"]
+        export = layer(self.export_fields, [[
+            1.0, "Manhattan", "061", "MN0301", "Chinatown-Two Bridges", "Chntwn", "0", "MN03",
+            "MN03 Lower East Side-Chinatown (CD 3 Equivalent)", 16493.5639501, 11541430.7896]], shape_type=5)
+        result = rs.convert(shape, export)
+        self.assertEqual([f[0] for f in result.fields], [
+            "BoroCode", "BoroName", "CountyFIPS", "NTA2020", "NTAName", "NTAAbbrev", "NTAType",
+            "CDTA2020", "CDTAName", "Shape_Leng", "Shape_Area"])
+        self.assertEqual(result.records, [[
+            1, "Manhattan", "061", "MN0301", "Chinatown-Two Bridges", "Chntwn", "0", "MN03",
+            "MN03 Lower East Side-Chinatown (CD 3 Equivalent)", 16493.5639501, 11541430.7896]])
+
+
 class WriteTest(unittest.TestCase):
     def test_text_fields_are_as_wide_as_their_longest_value(self):
         specs = rs.compact([["name", "C", 254, 0], ["n", "N", 10, 0]], [["Café", 1], ["ab", 2]])
