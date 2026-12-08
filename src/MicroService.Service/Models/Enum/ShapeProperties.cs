@@ -121,5 +121,12 @@ namespace MicroService.Service.Models.Enum
         [Shape("Cemetery_Sections/WGS84", "Cemetery_Sections", Datum.Wgs84)]
         [ShapeStyle(Color.Grey)]
         CemeterySections,
+
+        // NYC DOT bike routes (NYC Open Data mzxg-pwib), the current ones: lines along the street
+        // segments, written by scripts/refresh-shapes.py
+        [Description("Bike Routes")]
+        [Shape("Bike_Routes/WGS84", "Bike_Routes", Datum.Wgs84)]
+        [ShapeStyle(Color.Green)]
+        BikeRoutes,
     }
 }

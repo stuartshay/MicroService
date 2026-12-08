@@ -1,6 +1,6 @@
 # Data Files
 
-<!-- cspell:ignore Greenstreets rvih nhyn mk9u qu7i feuq bdha 6eqy qeta 4kqg vzj6 pcjy p4pf fyc4 gpxw bq7a yqww f9f3 irgq gpmc yuvp gthc hcne buis pvji fkf5 skyk mpzq xbvj gfnw qexa qpj6 gi7d 8gt5 5crt au7u i6mn amj2 5rqd h5ci phvi damg enfh gkve y6ja fw4f 35j5 n34v i9wp a4ja 9nt8 h7nd y76i bdw7 nybb nycd dsny nynta nypp -->
+<!-- cspell:ignore mzxg pwib mctv Greenstreets rvih nhyn mk9u qu7i feuq bdha 6eqy qeta 4kqg vzj6 pcjy p4pf fyc4 gpxw bq7a yqww f9f3 irgq gpmc yuvp gthc hcne buis pvji fkf5 skyk mpzq xbvj gfnw qexa qpj6 gi7d 8gt5 5crt au7u i6mn amj2 5rqd h5ci phvi damg enfh gkve y6ja fw4f 35j5 n34v i9wp a4ja 9nt8 h7nd y76i bdw7 nybb nycd dsny nynta nypp -->
 
 The datasets the API serves, versioned with the code. `files/` is the source of
 truth: merging a change here publishes it to the `files-shapes` bucket before the
@@ -39,6 +39,7 @@ in the refresh plan's inventory on 2026-11-01.
 | `Libraries` | `Libraries/WGS84/Libraries` | WGS84 | `feuq-due4` (map view `p4pf-fyc4`), 216, data last updated 2016, added 2026-11-22 |
 | `PostOffices` | `Post_Offices/WGS84/Post_Offices` | WGS84 | `bdha-6eqy` (map view `gpxw-bq7a`), 230, data last updated 2014, added 2026-11-22 |
 | `CemeterySections` | `Cemetery_Sections/WGS84/Cemetery_Sections` | WGS84 | Green-Wood Cemetery's own section outlines (Alliance for Public Gardens GIS, Green-Wood Cemetery), 227 sections, snapshot 2026-12-03 by `scripts/fetch-cemetery-sections.py` |
+| `BikeRoutes` | `Bike_Routes/WGS84/Bike_Routes` | WGS84 | NYC DOT bike routes `mzxg-pwib` (map view `9e2b-mctv`), 4,532 routes joining 24,451 current segments (data updated 2026-07-24), added 2026-12-08 |
 
 `scripts/refresh-shapes.py` refreshes the borough, Historic Districts, Scenic Landmarks,
 the 2020 NTAs (`NeighborhoodTabulationAreas`, with the field names of DCP's release:
@@ -55,6 +56,16 @@ and the rows sorted by station and position, as the export's order changes betwe
 Each entrance's station and complex ids are checked against `Stations.csv` (by station id and
 name, else by GTFS stop id): the 2024 export has 12 strays, such as five 61 St-Woodside
 entrances in complexes 457-461, and the script prints each one it corrects.
+
+It also writes `BikeRoutes`, NYC DOT's bike routes as lines, from the export's current routes
+only: it leaves out the retired ones and the few segments without a line, and prints how many.
+The export has a row per block-long street segment, and a route's segments repeat its details,
+so the segments with the same details become one route, a line of several parts. Each route
+has `street`, `fromstreet`, `tostreet`, its DOT `class` (I, II, III or L) and `kind` (the class
+in words: Path or protected lane, Bike lane, Shared route, Link), `lanes` (the lane types on
+its sides, each once: `Protected`, `Conventional / Shared`), `direction` (One-way or Two-way),
+`installed` (the year), `greenway` (the greenway system, such as Manhattan Waterfront), `boro`
+and `segments` (how many it joins); the rows are sorted by borough and street.
 
 `scripts/fetch-cemetery-sections.py` writes `CemeterySections` from Green-Wood's ArcGIS
 server (`Hosted/Grave_Lot_Sections`), sorted by section, with `section` (35, 197A, N, ARBOR),

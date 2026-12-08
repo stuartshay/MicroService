@@ -27,7 +27,7 @@ namespace MicroService.Test.Controllers
             Assert.Equal("public, max-age=86400", response.Headers.CacheControl?.ToString());
             using var document = await ReadJsonAsync(response);
             var layers = document.RootElement.EnumerateArray().ToList();
-            Assert.Equal(9, layers.Count);
+            Assert.Equal(10, layers.Count);
             var sections = layers.Single(l => l.GetProperty("key").GetString() == "CemeterySections");
             Assert.Equal(227, sections.GetProperty("features").GetInt32());
             Assert.Equal("Green-Wood Cemetery (Alliance for Public Gardens GIS)", sections.GetProperty("source").GetString());
@@ -41,6 +41,10 @@ namespace MicroService.Test.Controllers
             Assert.Equal("#0E7490", areas.GetProperty("color").GetString());
             Assert.Equal("NYC Open Data 9nt8-h7nd", areas.GetProperty("source").GetString());
             Assert.Equal("NTA2020", areas.GetProperty("idField").GetString());
+            var bikes = layers.Single(l => l.GetProperty("key").GetString() == "BikeRoutes");
+            Assert.Equal("line", bikes.GetProperty("geometry").GetString());
+            Assert.Equal(4532, bikes.GetProperty("features").GetInt32());
+            Assert.Equal("NYC Open Data mzxg-pwib", bikes.GetProperty("source").GetString());
         }
 
         [Fact(DisplayName = "Layers API - an NTA by its code is one WGS84 feature with its name, code and CDTA")]
