@@ -67,6 +67,7 @@ namespace MicroService.Service.Services.Base
             new(ShapeProperties.Libraries, typeof(LibrariesService)),
             new(ShapeProperties.PostOffices, typeof(PostOfficesService)),
             new(ShapeProperties.CemeterySections, typeof(CemeterySectionsService)),
+            new(ShapeProperties.BikeRoutes, typeof(BikeRoutesService)),
         ];
 
         private static readonly IReadOnlyDictionary<string, ShapeRegistration> ByKeyName =

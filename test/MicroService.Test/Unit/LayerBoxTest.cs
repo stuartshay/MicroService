@@ -35,8 +35,8 @@ namespace MicroService.Test.Unit
             Assert.Equal("Libraries", LayerCatalog.Find(" libraries ")?.Key);
             Assert.Null(LayerCatalog.Find("Subway"));
             Assert.Null(LayerCatalog.Find(null));
-            Assert.Equal(9, LayerCatalog.All.Count);
-            Assert.Equal(9, LayerCatalog.All.Select(l => l.Color).Distinct().Count());
+            Assert.Equal(10, LayerCatalog.All.Count);
+            Assert.Equal(10, LayerCatalog.All.Select(l => l.Color).Distinct().Count());
         }
     }
 }

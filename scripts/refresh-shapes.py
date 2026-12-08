@@ -171,6 +171,87 @@ def subway_station_ids(layer: Layer, stations: list[tuple[int, int, str, str]] |
     return Layer(layer.fields, layer.shapes, records, layer.shape_type, layer.prj), fixes
 
 
+def year(value) -> int | None:
+    """The year of a date field, or None when it is empty."""
+    return value.year if value else None
+
+
+# A bike route's DOT facility class, as the map's details write it (NYC DOT bike map legend)
+BIKE_CLASSES = {"I": "Path or protected lane", "II": "Bike lane", "III": "Shared route", "L": "Link"}
+# The facility on each side of a segment, and the second facility where a side has two
+BIKE_LANE_FIELDS = ("ft_facilit", "tf_facilit", "ft2facilit", "tf2facilit")
+BIKE_ROUTE_FIELDS = (
+    Field("street", "C", 254, 0, "street", text),
+    Field("fromstreet", "C", 254, 0, "fromstreet", text),
+    Field("tostreet", "C", 254, 0, "tostreet", text),
+    Field("class", "C", 254, 0, "facilitycl", text),
+    Field("kind", "C", 254, 0, "facilitycl", text),
+    Field("lanes", "C", 254, 0, "ft_facilit", text),
+    Field("direction", "C", 254, 0, "bikedir", text),
+    Field("installed", "N", 4, 0, "date_instd", year),
+    Field("greenway", "C", 254, 0, "gwsystem", text),
+    Field("boro", "N", 1, 0, "boro", whole),
+    Field("segments", "N", 5, 0, "segmentid", None),
+)
+
+
+def bike_routes(export: Layer) -> tuple[Layer, list[str]]:
+    """NYC DOT bike routes (mzxg-pwib) as a map layer: the current routes, with readable fields.
+
+    The export also has the routes DOT has retired (status Retired), which a map of today's
+    routes leaves out, and a few segments without a line, which can't be drawn. A segment's
+    lane types are the facilities on its two sides (and a second one on a side that has two),
+    each named once ("Protected", "Conventional / Shared"); its class is also written out
+    (kind: "Bike lane" for class II), and its direction is One-way or Two-way.
+
+    The export has a row per block-long street segment, and a route's segments repeat the same
+    details (Amsterdam Avenue's bike lane from W 111th to W 155th Street is 40 rows), so the
+    segments with the same details become one feature, a line of several parts, with the number
+    of segments: about 4,500 features instead of 24,000, which keeps a map's layer small.
+    """
+    missing = [name for name in ("status", "bikedir", *BIKE_LANE_FIELDS) if name not in export.names]
+    if missing:
+        raise RuntimeError(f"mzxg-pwib: the export has no field {', '.join(missing)}")
+    status = export.names.index("status")
+    sides = [export.names.index(name) for name in BIKE_LANE_FIELDS]
+    sources = [export.names.index(f.source) for f in BIKE_ROUTE_FIELDS]
+    routes: dict[tuple, list] = {}
+    retired = no_line = 0
+    for shp, record in zip(export.shapes, export.records):
+        if text(record[status]) != "Current":
+            retired += 1
+            continue
+        if not shp.points:
+            no_line += 1
+            continue
+        row = {f.name: (f.convert(record[i]) if f.convert else record[i]) for f, i in zip(BIKE_ROUTE_FIELDS, sources)}
+        lanes = []
+        for i in sides:
+            lane = text(record[i])
+            if lane and lane not in lanes:
+                lanes.append(lane)
+        row["kind"] = BIKE_CLASSES.get(row["class"], row["class"])
+        row["lanes"] = " / ".join(lanes)
+        row["direction"] = "Two-way" if row["direction"] == "2" else "One-way" if row["direction"] in ("L", "R") else ""
+        details = tuple(row[f.name] for f in BIKE_ROUTE_FIELDS if f.name != "segments")
+        routes.setdefault(details, []).append(shp)
+    shapes, records = [], []
+    for details, segments in routes.items():
+        line = shapefile.Shape(shapeType=export.shape_type)
+        line.points, line.parts = [], []
+        for segment in segments:
+            starts = list(segment.parts) + [len(segment.points)]
+            for begin, end in zip(starts, starts[1:]):
+                line.parts.append(len(line.points))
+                line.points.extend(segment.points[begin:end])
+        shapes.append(line)
+        records.append([*details, len(segments)])
+    fields = [f.spec for f in BIKE_ROUTE_FIELDS]
+    notes = [f"left out {retired} retired routes and {no_line} segments without a line",
+             f"{sum(r[-1] for r in records)} segments in {len(records)} routes"]
+    return Layer(fields, shapes, records, export.shape_type, export.prj), notes
+
+
 LANDMARK_DATES = (
     Field("caldate", "C", 254, 0, "date_calda", us_date),
     Field("desdate", "C", 254, 0, "date_desda", us_date),
@@ -244,6 +325,16 @@ SHAPES: dict[str, Shape] = {
     "Greenstreets": Shape(dataset="mk9u-qu7i", target="Greenstreets/WGS84/Greenstreets", key="gispropnum"),
     "Libraries": Shape(dataset="feuq-due4", target="Libraries/WGS84/Libraries", key="name"),
     "PostOffices": Shape(dataset="bdha-6eqy", target="Post_Offices/WGS84/Post_Offices", key="name"),
+    # NYC DOT bike routes, current only (bike_routes): a line per route, its segments with the
+    # same lane types, class, direction and installation year. The export is lon/lat. The rows
+    # are sorted, as the export's order changes from one download to the next.
+    "BikeRoutes": Shape(
+        dataset="mzxg-pwib",
+        target="Bike_Routes/WGS84/Bike_Routes",
+        key="street",
+        order=("boro", "street", "fromstreet", "tostreet", "lanes", "direction", "installed", "class", "greenway"),
+        reconcile=bike_routes,
+    ),
     # MTA Subway Entrances and Exits: 2024 (data.ny.gov i9wp-a4ja), one point per entrance or
     # exit, served by FeatureService (Subway) and /api/v1/Subway/entrances. The export's field
     # names are cut to 10 characters, so they are renamed; the rows are sorted by station and

@@ -99,6 +99,34 @@ namespace MicroService.Test.Integration
                 f => Assert.False(f.GetProperty("properties").TryGetProperty("label", out _)));
         }
 
+        [Fact(DisplayName = "Layers - bike routes come back as simplified lines with their lane, route and greenway")]
+        public void BikeRoutes_AreLines()
+        {
+            // The Hudson River Greenway in Riverside Park, W 135th to W 145th Streets
+            using var document = Features("BikeRoutes", new LayerBox(-73.962, 40.818, -73.952, 40.828));
+
+            var features = document.RootElement.GetProperty("features").EnumerateArray().ToList();
+            Assert.All(features, f => Assert.Contains(f.GetProperty("geometry").GetProperty("type").GetString(), LineTypes));
+            var greenway = features.First(f => f.GetProperty("properties").GetProperty("title").GetString() == "HUDSON RIVER GREENWAY");
+            var details = greenway.GetProperty("properties").GetProperty("details");
+            Assert.Equal("Path or protected lane", details.GetProperty("Route").GetString());
+            Assert.Equal("Manhattan Waterfront", details.GetProperty("Greenway").GetString());
+            Assert.Equal("Two-way", details.GetProperty("Direction").GetString());
+
+            // Lines are simplified like polygons: the box's lines have fewer points than the stored ones
+            var box = new LayerBox(-73.962, 40.818, -73.952, 40.828).ToEnvelope();
+            var stored = _fixture.ServiceProvider.GetRequiredService<ShapefileDataReaderResolver>()("BikeRoutes").GetFeatures()
+                .Where(f => f.Geometry.EnvelopeInternal.Intersects(box)).Sum(f => f.Geometry.NumPoints);
+            var drawn = features.Sum(f => Points(f.GetProperty("geometry")));
+            Assert.InRange(drawn, 1, stored - 1);
+        }
+
+        private static readonly string[] LineTypes = ["LineString", "MultiLineString"];
+
+        private static int Points(JsonElement geometry) => geometry.GetProperty("type").GetString() == "LineString"
+            ? geometry.GetProperty("coordinates").GetArrayLength()
+            : geometry.GetProperty("coordinates").EnumerateArray().Sum(line => line.GetArrayLength());
+
         private JsonDocument Features(string key, LayerBox box) => JsonDocument.Parse(_service.GetGeoJson(LayerCatalog.Find(key)!, box));
     }
 }
