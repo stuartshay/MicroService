@@ -11,7 +11,8 @@ namespace MicroService.Service.Services.Layers
     public sealed record LayerDetail(string Label, string Field);
 
     /// <summary>
-    /// A shape a map can draw as a layer (docs/archive/map-layers-plan-2026-11.md): its name, geometry, color,
+    /// A shape a map can draw as a layer (docs/archive/map-layers-plan-2026-11.md): its name, geometry
+    /// (polygon, point or line), color,
     /// the field that names a feature and the details a click shows. A layer with a label field
     /// gives each feature a short label the map writes on it, such as a cemetery section's number
     /// (docs/cemetery-sections-plan.md). A layer with an id field can be asked for features by id,
@@ -40,6 +41,7 @@ namespace MicroService.Service.Services.Layers
     {
         public const string Polygon = "polygon";
         public const string Point = "point";
+        public const string Line = "line";
 
         public static IReadOnlyList<LayerDefinition> All { get; } =
         [
@@ -69,6 +71,10 @@ namespace MicroService.Service.Services.Layers
             new(ShapeProperties.NeighborhoodTabulationAreas, "Neighborhood Tabulation Areas", Polygon, "#0E7490",
                 "NYC Open Data 9nt8-h7nd", "2026-11-02", "NTAName",
                 [new("NTA code", "NTA2020"), new("CDTA", "CDTAName")], IdField: "NTA2020"),
+            new(ShapeProperties.BikeRoutes, "Bike Routes", Line, "#EA580C",
+                "NYC Open Data mzxg-pwib", "2026-07-24", "street",
+                [new("Lane", "lanes"), new("Route", "kind"), new("From", "fromstreet"), new("To", "tostreet"),
+                 new("Direction", "direction"), new("Greenway", "greenway"), new("Installed", "installed")]),
         ];
 
         private static readonly Dictionary<string, LayerDefinition> ByKey =

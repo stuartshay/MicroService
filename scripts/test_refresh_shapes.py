@@ -198,6 +198,68 @@ class NeighborhoodTabulationAreasTest(unittest.TestCase):
             "MN03 Lower East Side-Chinatown (CD 3 Equivalent)", 16493.5639501, 11541430.7896]])
 
 
+class BikeRoutesTest(unittest.TestCase):
+    """NYC DOT bike routes (mzxg-pwib): current routes, with readable fields, a line per route."""
+
+    export_fields = [["segmentid", "C", 254, 0], ["status", "C", 254, 0], ["street", "C", 254, 0],
+                     ["fromstreet", "C", 254, 0], ["tostreet", "C", 254, 0], ["facilitycl", "C", 254, 0],
+                     ["bikedir", "C", 254, 0], ["ft_facilit", "C", 254, 0], ["tf_facilit", "C", 254, 0],
+                     ["ft2facilit", "C", 254, 0], ["tf2facilit", "C", 254, 0], ["date_instd", "D", 8, 0],
+                     ["gwsystem", "C", 254, 0], ["boro", "N", 33, 31]]
+    greenway = ["Current", "HUDSON RIVER GREENWAY", "W 135 ST", "W 145 ST", "I", "2",
+                "Protected", "Protected", "", "", date(1990, 1, 1), "Manhattan Waterfront", 1.0]
+
+    def export(self):
+        export = layer(self.export_fields, [
+            ["0166352", *self.greenway],
+            ["0185429", "Retired", "RIVERSIDE DR", "BROADWAY", "SEAMAN AVE", "III", "L",
+             "", "Signed Route", "", "", date(2003, 6, 1), "", 1.0],
+            ["0138622", "Current", "RIVERSIDE DR", "BROADWAY", "STAFF ST", "II", "R",
+             "Conventional", "", "Shared", "", None, "", 1.0],
+            ["0166353", *self.greenway],
+            ["0236630", "Current", "PELHAM PKWY GREENWAY", "STILLWELL AV", "BURR AV", "I", "2",
+             "Protected", "", "", "", date(2010, 1, 1), "Mosholu-Pelham", 2.0],
+        ], shape_type=3)
+        # The last segment has no line, as ten in the export have none
+        export.shapes[4].points, export.shapes[4].parts = [], []
+        return export
+
+    def test_is_the_dot_dataset(self):
+        shape = rs.SHAPES["BikeRoutes"]
+        self.assertEqual(shape.dataset, "mzxg-pwib")
+        self.assertEqual(shape.target, "Bike_Routes/WGS84/Bike_Routes")
+        self.assertIsNone(shape.source_crs)
+
+    def test_keeps_current_routes_with_readable_fields_a_line_per_route(self):
+        result, notes = rs.bike_routes(rs.convert(rs.SHAPES["BikeRoutes"], self.export()))
+        self.assertEqual([f[0] for f in result.fields], [
+            "street", "fromstreet", "tostreet", "class", "kind", "lanes", "direction",
+            "installed", "greenway", "boro", "segments"])
+        self.assertEqual(result.records, [
+            ["HUDSON RIVER GREENWAY", "W 135 ST", "W 145 ST", "I", "Path or protected lane",
+             "Protected", "Two-way", 1990, "Manhattan Waterfront", 1, 2],
+            ["RIVERSIDE DR", "BROADWAY", "STAFF ST", "II", "Bike lane",
+             "Conventional / Shared", "One-way", None, "", 1, 1],
+        ])
+        # The greenway's two segments are the two parts of its line; the retired route and the
+        # segment without a line are left out
+        self.assertEqual(result.shapes[0].points, [(0.0, 0.0), (3.0, 3.0)])
+        self.assertEqual(list(result.shapes[0].parts), [0, 1])
+        self.assertEqual(result.shapes[1].points, [(2.0, 2.0)])
+        self.assertEqual(notes, ["left out 1 retired routes and 1 segments without a line",
+                                 "3 segments in 2 routes"])
+
+    def test_refuses_an_export_without_the_lane_fields(self):
+        export = layer([f for f in self.export_fields if f[0] != "tf2facilit"], [])
+        with self.assertRaises(RuntimeError):
+            rs.bike_routes(export)
+
+    def test_refresh_sorts_the_routes_by_borough_and_street(self):
+        shape = rs.SHAPES["BikeRoutes"]
+        result, _ = shape.reconcile(rs.convert(shape, self.export()))
+        self.assertEqual(rs.sort_rows(shape, result).keys("street"), ["HUDSON RIVER GREENWAY", "RIVERSIDE DR"])
+
+
 class WriteTest(unittest.TestCase):
     def test_text_fields_are_as_wide_as_their_longest_value(self):
         specs = rs.compact([["name", "C", 254, 0], ["n", "N", 10, 0]], [["Café", 1], ["ab", 2]])

@@ -96,12 +96,12 @@ namespace MicroService.Service.Services.Layers
     }
 
     /// <summary>
-    /// A layer's features in a box, shaped for drawing: WGS84, polygons simplified, coordinates
+    /// A layer's features in a box, shaped for drawing: WGS84, polygons and lines simplified, coordinates
     /// rounded, and only a title and a few labelled details per feature.
     /// </summary>
     public class LayerService
     {
-        /// <summary>Polygon simplification in metres: well under a pixel at street zooms.</summary>
+        /// <summary>Polygon and line simplification in metres: well under a pixel at street zooms.</summary>
         public const double SimplifyMetres = 2;
 
         /// <summary>The most features one answer carries.</summary>
@@ -172,9 +172,9 @@ namespace MicroService.Service.Services.Layers
             var collection = new FeatureCollection();
             foreach (var feature in features)
             {
-                var geometry = layer.Geometry == LayerCatalog.Polygon
-                    ? DouglasPeuckerSimplifier.Simplify(feature.Geometry, tolerance)
-                    : feature.Geometry;
+                var geometry = layer.Geometry == LayerCatalog.Point
+                    ? feature.Geometry
+                    : DouglasPeuckerSimplifier.Simplify(feature.Geometry, tolerance);
                 collection.Add(new Feature(Round(geometry, Factory), Properties(layer, feature)));
             }
 

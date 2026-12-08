@@ -128,4 +128,32 @@ namespace MicroService.Service.Mappings
             };
         }
     }
+
+    public class BikeRouteShapeProfile : ShapeProfile<BikeRouteShape>
+    {
+        protected BikeRouteShapeProfile()
+        {
+        }
+
+        public static BikeRouteShape Map(Feature src)
+        {
+            ArgumentNullException.ThrowIfNull(src);
+            return new BikeRouteShape
+            {
+                Street = GetString(src, "street"),
+                FromStreet = GetString(src, "fromstreet"),
+                ToStreet = GetString(src, "tostreet"),
+                Class = GetString(src, "class"),
+                Kind = GetString(src, "kind"),
+                Lanes = GetString(src, "lanes"),
+                Direction = GetString(src, "direction"),
+                Installed = (int)GetDouble(src, "installed"),
+                Greenway = GetString(src, "greenway"),
+                BoroCode = (int)GetDouble(src, "boro"),
+                Segments = (int)GetDouble(src, "segments"),
+                BoundingBox = MapBoundingBox(src.BoundingBox),
+                Geometry = src.Geometry,
+            };
+        }
+    }
 }

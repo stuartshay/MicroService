@@ -30,8 +30,8 @@ namespace MicroService.WebApi.V1.Controllers
         ///  List Layers
         /// </summary>
         /// <remarks>
-        /// The shapes a navigatorglass.com map can draw as layers: key, name, geometry (polygon or
-        /// point), the color every app draws it in, its source, when the source was last updated,
+        /// The shapes a navigatorglass.com map can draw as layers: key, name, geometry (polygon,
+        /// point or line), the color every app draws it in, its source, when the source was last updated,
         /// how many features it has and, for a layer whose features can be asked for by id, the
         /// field that holds the id (idField, e.g. NTA2020 or lp_number).
         /// </remarks>
@@ -51,7 +51,7 @@ namespace MicroService.WebApi.V1.Controllers
         /// </summary>
         /// <remarks>
         /// The layer's features whose outline touches the box, or the features with the given ids, as
-        /// a GeoJSON FeatureCollection in WGS84: polygons simplified to 2 m, coordinates to 6
+        /// a GeoJSON FeatureCollection in WGS84: polygons and lines simplified to 2 m, coordinates to 6
         /// decimals, at most 5,000 features. Each feature has the properties title (its name or
         /// address) and, when it has any, details (label to value, e.g. "LP number": "LP-00099").
         /// Give bbox or ids, not both. ids works for the layers with an idField in GET
@@ -127,7 +127,7 @@ namespace MicroService.WebApi.V1.Controllers
     /// </summary>
     /// <param name="Key">The key GET /api/v1/Layers/{key} takes, e.g. HistoricDistricts</param>
     /// <param name="Name">Its name for people</param>
-    /// <param name="Geometry">polygon or point</param>
+    /// <param name="Geometry">polygon, point or line</param>
     /// <param name="Color">The color every app draws it in, #RRGGBB</param>
     /// <param name="Source">Where the data comes from</param>
     /// <param name="DataUpdated">When the source was last updated, YYYY-MM-DD</param>

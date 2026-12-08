@@ -28,6 +28,7 @@ namespace MicroService.Test.Integration
             Assert.Equal(2755, Service<GreenstreetsService>().GetFeatures().Count);
             Assert.Equal(216, Service<LibrariesService>().GetFeatures().Count);
             Assert.Equal(230, Service<PostOfficesService>().GetFeatures().Count);
+            Assert.Equal(4532, Service<BikeRoutesService>().GetFeatures().Count);
         }
 
         [Fact(DisplayName = "Map layers - Green-Wood's 227 sections load, and a lot's position finds its section")]
@@ -145,6 +146,21 @@ namespace MicroService.Test.Integration
             Assert.Equal("Manhattan", _fixture.BoroughBoundariesService.GetFeatureLookup(-73.9712, 40.7831, Datum.Wgs84)?.BoroName);
             Assert.Equal("Brooklyn", _fixture.BoroughBoundariesService.GetFeatureLookup(985000, 190000, Datum.Nad83)?.BoroName);
             Assert.InRange(_fixture.BoroughBoundariesService.GetFeatures().First().Geometry.Coordinate.X, -74.3, -73.6);
+        }
+
+        [Fact(DisplayName = "Map layers - a bike route is found by its street and ends, with its readable fields, segments and color")]
+        public void BikeRoutes_FoundByAttribute()
+        {
+            var feature = Assert.Single(Service<BikeRoutesService>().GetFeatureCollection(
+                [new("street", "HUDSON RIVER GREENWAY"), new("fromstreet", "W 135 ST"), new("tostreet", "W 145 ST")]));
+
+            Assert.Equal("Manhattan Waterfront", feature.Attributes["Greenway"]);
+            Assert.Equal(11, feature.Attributes["Segments"]);
+            Assert.Equal("Path or protected lane", feature.Attributes["Kind"]);
+            Assert.Equal("Protected", feature.Attributes["Lanes"]);
+            Assert.Equal(1990, feature.Attributes["Installed"]);
+            Assert.Equal("green", feature.Attributes["ShapeColor"]);
+            Assert.Equal("MultiLineString", feature.Geometry.GeometryType);
         }
     }
 }
