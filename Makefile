@@ -70,7 +70,7 @@ test: test-data
 	python3 scripts/test_fix_zip_codes.py
 	python3 scripts/test_refresh_outlines.py
 	@if python3 -c "import shapefile, pyproj" 2>/dev/null; then python3 scripts/test_refresh_shapes.py; \
-	else echo "Skipped scripts/test_refresh_shapes.py: pip install pyshp==2.3.1 pyproj==3.6.1"; fi
+	else echo "Skipped scripts/test_refresh_shapes.py: pip install pyshp==2.3.1 pyproj==3.8.0"; fi
 	@if python3 -c "import shapefile" 2>/dev/null; then python3 scripts/test_fetch_cemetery_sections.py; \
 	else echo "Skipped scripts/test_fetch_cemetery_sections.py: pip install pyshp==2.3.1"; fi
 	$(DOTNET) test --project $(TEST_PROJECT) --configuration $(CONFIGURATION)

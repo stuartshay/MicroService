@@ -12,7 +12,7 @@ keep the features the city's file no longer has (matched by a key field, marked 
 so lookups by that key still find them (owner decision, docs/map-layers-plan.md). A shape
 can sort its rows, for an export that comes in no fixed order.
 
-    pip install pyshp==2.3.1 pyproj==3.6.1
+    pip install pyshp==2.3.1 pyproj==3.8.0
     python3 scripts/refresh-shapes.py --check                    # compare every shape, write nothing
     python3 scripts/refresh-shapes.py HistoricDistricts Libraries
     python3 scripts/refresh-shapes.py Subway                     # MTA subway entrances and exits

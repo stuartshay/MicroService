@@ -32,7 +32,7 @@ jobs:
           python-version: '3.15'
 
       - name: Install pre-commit
-        run: python -m pip install --disable-pip-version-check pre-commit==4.6.0
+        run: python -m pip install --disable-pip-version-check pre-commit==4.6.2
 
       - name: Install actionlint
         run: |
@@ -120,15 +120,17 @@ jobs:
       - name: Test station outline refreshes
         run: python3 scripts/test_refresh_outlines.py
 
-      # pyproj 3.6.1 (the version scripts/refresh-shapes.py documents) has wheels up to Python 3.12
+      # pyproj (the version scripts/refresh-shapes.py documents) must have a wheel for this
+      # Python: 3.8.0 has them for 3.12 to 3.15. --only-binary stops pip from building it from
+      # source, which needs PROJ installed, so a missing wheel fails with a clear message.
       - name: Set up Python for the shape refresh tests
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: '3.12'
+          python-version: '3.15'
 
       - name: Test shape refreshes
         run: |
-          python3 -m pip install --quiet pyshp==2.3.1 pyproj==3.6.1
+          python3 -m pip install --quiet --only-binary=pyproj pyshp==2.3.1 pyproj==3.8.0
           python3 scripts/test_refresh_shapes.py
           python3 scripts/test_fetch_cemetery_sections.py
 
