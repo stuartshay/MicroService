@@ -1,6 +1,7 @@
 """Regression checks for publishing shapes to the bucket, without network access."""
 
 import datetime
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -201,6 +202,29 @@ class PublishShapesTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([w for w in self.writes() if w[:2] == ["storage", "rm"]],
                          [["storage", "rm", "--recursive", f"gs://files-shapes/_previous/{old}/"]])
+
+
+class CopyDestinationTest(unittest.TestCase):
+    """The dry run's "Would copy" lines, parsed without a backtracking regex."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("publish_shapes", SCRIPT)
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+
+    def test_returns_the_destination_after_the_last_to(self):
+        self.assertEqual(self.module.copy_destination(
+            "Would copy file://files/a to b/x.shp to gs://files-shapes/a to b/x.shp#1"),
+            "gs://files-shapes/a to b/x.shp#1")
+
+    def test_ignores_other_lines(self):
+        for line in ("Would remove gs://files-shapes/a.shp#1",
+                     "Would copy  file://files/a.shp to gs://files-shapes/a.shp#1",
+                     "Would copy file://files/a.shp to gs://",
+                     "Would copy  to gs://files-shapes/a.shp",
+                     "Would set mtime for gs://files-shapes/unchanged.shp#1"):
+            self.assertIsNone(self.module.copy_destination(line), line)
 
 
 if __name__ == "__main__":

@@ -74,9 +74,9 @@ namespace MicroService.WebApi.V1.Controllers
             if (layer is null)
             {
                 return Problem(
-                    title: "Unknown layer",
                     detail: $"There is no layer '{key}'. GET /api/v1/Layers lists them.",
-                    statusCode: StatusCodes.Status404NotFound);
+                    statusCode: StatusCodes.Status404NotFound,
+                    title: "Unknown layer");
             }
 
             // ids= with no value is an empty list, not a missing one

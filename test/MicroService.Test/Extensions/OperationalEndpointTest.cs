@@ -16,7 +16,7 @@ namespace MicroService.Test.Extensions
         [InlineData("Docker", true)]
         public async Task HealthDetailsAndMetrics_AreExposedOnlyOutsideCloudRun(string environment, bool exposeDetails)
         {
-            using var factory = new ApiFactory(environment);
+            await using var factory = new ApiFactory(environment);
             using var client = factory.CreateClient();
             using var response = await client.GetAsync("/status", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -37,7 +37,7 @@ namespace MicroService.Test.Extensions
         [Fact]
         public async Task UnhealthyCloudRunStatus_Returns503WithoutExceptionDetails()
         {
-            using var factory = new ApiFactory("CloudRun", unhealthy: true);
+            await using var factory = new ApiFactory("CloudRun", unhealthy: true);
             using var client = factory.CreateClient();
             using var response = await client.GetAsync("/status", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);

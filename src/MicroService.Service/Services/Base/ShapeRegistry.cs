@@ -70,13 +70,13 @@ namespace MicroService.Service.Services.Base
             new(ShapeProperties.BikeRoutes, typeof(BikeRoutesService)),
         ];
 
-        private static readonly IReadOnlyDictionary<string, ShapeRegistration> ByKeyName =
+        private static readonly Dictionary<string, ShapeRegistration> ByKeyName =
             All.ToDictionary(r => r.KeyName, StringComparer.Ordinal);
 
-        private static readonly IReadOnlyDictionary<ShapeProperties, ShapeRegistration> ByKey =
+        private static readonly Dictionary<ShapeProperties, ShapeRegistration> ByKey =
             All.ToDictionary(r => r.Key);
 
-        private static readonly IReadOnlyDictionary<Type, ShapeRegistration> ByServiceType =
+        private static readonly Dictionary<Type, ShapeRegistration> ByServiceType =
             All.ToDictionary(r => r.ServiceType);
 
         public static ShapeRegistration GetByKey(string key)

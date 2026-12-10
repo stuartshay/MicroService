@@ -277,6 +277,16 @@ def join_rings(segments: list[Ring]) -> list[Ring]:
     return rings
 
 
+def add_holes(shapes: list[list], inners: list) -> None:
+    """Each inner ring becomes a hole of the first shape whose outer ring holds it."""
+    for inner in inners:
+        for shape in shapes:
+            project = to_metres(inner[0])
+            if inside((0.0, 0.0), [project(c) for c in shape[0]]):
+                shape.append(oriented(inner, False))
+                break
+
+
 def area_geometry(element: dict) -> dict | None:
     """A closed way or a multipolygon relation as a GeoJSON Polygon or MultiPolygon."""
     if element["type"] == "way":
@@ -291,12 +301,7 @@ def area_geometry(element: dict) -> dict | None:
     if not outers:
         return None
     shapes = [[oriented(outer, True)] for outer in outers]
-    for inner in inners:
-        for shape in shapes:
-            project = to_metres(inner[0])
-            if inside((0.0, 0.0), [project(c) for c in shape[0]]):
-                shape.append(oriented(inner, False))
-                break
+    add_holes(shapes, inners)
     if len(shapes) == 1:
         return {"type": "Polygon", "coordinates": shapes[0]}
     return {"type": "MultiPolygon", "coordinates": sorted(shapes)}

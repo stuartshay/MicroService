@@ -178,6 +178,8 @@ def year(value) -> int | None:
 
 # A bike route's DOT facility class, as the map's details write it (NYC DOT bike map legend)
 BIKE_CLASSES = {"I": "Path or protected lane", "II": "Bike lane", "III": "Shared route", "L": "Link"}
+# bikedir: 2 is both ways, L and R one way (against or with the segment); anything else is blank
+BIKE_DIRECTIONS = {"2": "Two-way", "L": "One-way", "R": "One-way"}
 # The facility on each side of a segment, and the second facility where a side has two
 BIKE_LANE_FIELDS = ("ft_facilit", "tf_facilit", "ft2facilit", "tf2facilit")
 BIKE_ROUTE_FIELDS = (
@@ -193,6 +195,32 @@ BIKE_ROUTE_FIELDS = (
     Field("boro", "N", 1, 0, "boro", whole),
     Field("segments", "N", 5, 0, "segmentid", None),
 )
+
+
+def bike_route_details(record: list, sources: list[int], sides: list[int]) -> tuple:
+    """A segment's route details, the BIKE_ROUTE_FIELDS but segments, in their order."""
+    row = {f.name: (f.convert(record[i]) if f.convert else record[i]) for f, i in zip(BIKE_ROUTE_FIELDS, sources)}
+    lanes = []
+    for i in sides:
+        lane = text(record[i])
+        if lane and lane not in lanes:
+            lanes.append(lane)
+    row["kind"] = BIKE_CLASSES.get(row["class"], row["class"])
+    row["lanes"] = " / ".join(lanes)
+    row["direction"] = BIKE_DIRECTIONS.get(row["direction"], "")
+    return tuple(row[f.name] for f in BIKE_ROUTE_FIELDS if f.name != "segments")
+
+
+def joined_line(segments: list, shape_type: int):
+    """The segments as one line of several parts."""
+    line = shapefile.Shape(shapeType=shape_type)
+    line.points, line.parts = [], []
+    for segment in segments:
+        starts = list(segment.parts) + [len(segment.points)]
+        for begin, end in zip(starts, starts[1:]):
+            line.parts.append(len(line.points))
+            line.points.extend(segment.points[begin:end])
+    return line
 
 
 def bike_routes(export: Layer) -> tuple[Layer, list[str]]:
@@ -224,27 +252,11 @@ def bike_routes(export: Layer) -> tuple[Layer, list[str]]:
         if not shp.points:
             no_line += 1
             continue
-        row = {f.name: (f.convert(record[i]) if f.convert else record[i]) for f, i in zip(BIKE_ROUTE_FIELDS, sources)}
-        lanes = []
-        for i in sides:
-            lane = text(record[i])
-            if lane and lane not in lanes:
-                lanes.append(lane)
-        row["kind"] = BIKE_CLASSES.get(row["class"], row["class"])
-        row["lanes"] = " / ".join(lanes)
-        row["direction"] = "Two-way" if row["direction"] == "2" else "One-way" if row["direction"] in ("L", "R") else ""
-        details = tuple(row[f.name] for f in BIKE_ROUTE_FIELDS if f.name != "segments")
+        details = bike_route_details(record, sources, sides)
         routes.setdefault(details, []).append(shp)
     shapes, records = [], []
     for details, segments in routes.items():
-        line = shapefile.Shape(shapeType=export.shape_type)
-        line.points, line.parts = [], []
-        for segment in segments:
-            starts = list(segment.parts) + [len(segment.points)]
-            for begin, end in zip(starts, starts[1:]):
-                line.parts.append(len(line.points))
-                line.points.extend(segment.points[begin:end])
-        shapes.append(line)
+        shapes.append(joined_line(segments, export.shape_type))
         records.append([*details, len(segments)])
     fields = [f.spec for f in BIKE_ROUTE_FIELDS]
     notes = [f"left out {retired} retired routes and {no_line} segments without a line",

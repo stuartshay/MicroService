@@ -38,6 +38,18 @@ namespace MicroService.Test.Unit
             Assert.Equal(new Point(1, 2), feature.Geometry);
         }
 
+        [Fact]
+        public void CachedNull_ReturnsNoFeatures()
+        {
+            var path = WritePoint();
+            using var cache = new MemoryCache(new MemoryCacheOptions());
+            var reader = new CachedShapefileDataReader(cache, "sample", path);
+            cache.Set<IReadOnlyCollection<Feature>?>("sample", null);
+            Assert.Empty(reader.GetFeatures());
+            Assert.Equal("sample", reader.ShapeKey);
+            Assert.Equal(path, reader.FilePath);
+        }
+
         private string WritePoint()
         {
             Directory.CreateDirectory(_root);

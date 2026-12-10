@@ -168,7 +168,7 @@ namespace MicroService.Service.Services.Layers
 
         private static string Serialize(LayerDefinition layer, IEnumerable<IFeature> features)
         {
-            var tolerance = SimplifyMetres / MetresPerDegree;
+            const double tolerance = SimplifyMetres / MetresPerDegree;
             var collection = new FeatureCollection();
             foreach (var feature in features)
             {

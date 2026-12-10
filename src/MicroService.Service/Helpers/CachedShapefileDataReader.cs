@@ -18,29 +18,27 @@ namespace MicroService.Service.Helpers
     public sealed class CachedShapefileDataReader : IShapefileDataReaderService
     {
         private readonly IMemoryCache _cache;
-        private readonly string _shapeProperties;
-        private readonly string _fileName;
 
         public ShapefileProperties ShapeHeader { get; }
 
         public ShapeDatabaseProperties DbaseHeader { get; }
 
-        public string ShapeKey => _shapeProperties;
+        public string ShapeKey { get; }
 
-        public string FilePath => _fileName;
+        public string FilePath { get; }
 
         public CachedShapefileDataReader(IMemoryCache memoryCache, string shapeProperties, string fileName)
         {
             _cache = memoryCache;
-            _shapeProperties = shapeProperties;
-            _fileName = fileName;
+            ShapeKey = shapeProperties;
+            FilePath = fileName;
             (ShapeHeader, DbaseHeader) = ShapefileSource.ReadMetadata(fileName);
         }
 
         public IReadOnlyCollection<Feature> GetFeatures() =>
-            _cache.GetOrCreate(_shapeProperties, cacheEntry =>
+            _cache.GetOrCreate(ShapeKey, cacheEntry =>
             {
-                var features = ShapefileSource.ReadFeatures(_fileName);
+                var features = ShapefileSource.ReadFeatures(FilePath);
 
                 cacheEntry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
 
