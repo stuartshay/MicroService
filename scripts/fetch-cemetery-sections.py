@@ -11,7 +11,7 @@ then the lettered and named sections). The fields are
     name      "Section 35", the title a map shows for it
     cemetery  "Green-Wood Cemetery"
 
-    pip install pyshp==2.3.1
+    pip install pyshp==3.1.14
     python3 scripts/fetch-cemetery-sections.py --check   # compare with the current file
     python3 scripts/fetch-cemetery-sections.py           # write it
 

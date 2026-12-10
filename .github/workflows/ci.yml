@@ -130,7 +130,7 @@ jobs:
 
       - name: Test shape refreshes
         run: |
-          python3 -m pip install --quiet --only-binary=pyproj pyshp==2.3.1 pyproj==3.8.0
+          python3 -m pip install --quiet --only-binary=pyproj pyshp==3.1.14 pyproj==3.8.0
           python3 scripts/test_refresh_shapes.py
           python3 scripts/test_fetch_cemetery_sections.py
 

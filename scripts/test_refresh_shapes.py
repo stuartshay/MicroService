@@ -26,10 +26,7 @@ def layer(fields, rows, shape_type=1):
 
     shapes = []
     for i, _ in enumerate(rows):
-        point = shapefile.Shape(shapeType=shape_type)
-        point.points = [(float(i), float(i))]
-        point.parts = [0]
-        shapes.append(point)
+        shapes.append(shapefile.Shape(shapeType=shape_type, points=[(float(i), float(i))], parts=[0]))
     return rs.Layer([list(f) for f in fields], shapes, [list(r) for r in rows], shape_type)
 
 
