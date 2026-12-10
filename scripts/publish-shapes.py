@@ -95,13 +95,24 @@ def object_path(url, bucket):
     return re.sub(r"#\d+$", "", path)
 
 
+def copy_destination(line):
+    """'Would copy <source> to gs://<object>' -> gs://<object>, or None.
+
+    Splits on the last " to gs://" instead of a backtracking regex."""
+    prefix = "Would copy "
+    source, separator, destination = line.removeprefix(prefix).rpartition(" to gs://")
+    if line.startswith(prefix) and separator and source[:1].strip() and destination:
+        return f"gs://{destination}"
+    return None
+
+
 def plan(source, bucket):
     """What a sync would copy and remove, from gcloud's dry run."""
     result = gcloud(*rsync_args(source, bucket, dry_run=True))
     copies, removals = [], []
     for line in (result.stdout + result.stderr).splitlines():
-        if match := re.match(r"Would copy \S.* to (gs://.+)$", line):
-            copies.append(object_path(match.group(1), bucket))
+        if destination := copy_destination(line):
+            copies.append(object_path(destination, bucket))
         elif match := re.match(r"Would (?:remove|delete) (gs://.+)$", line):
             path = object_path(match.group(1), bucket)
             if not path.startswith(f"{BACKUP_ROOT}/"):
