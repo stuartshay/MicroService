@@ -12,7 +12,7 @@ keep the features the city's file no longer has (matched by a key field, marked 
 so lookups by that key still find them (owner decision, docs/map-layers-plan.md). A shape
 can sort its rows, for an export that comes in no fixed order.
 
-    pip install pyshp==2.3.1 pyproj==3.8.0
+    pip install pyshp==3.1.14 pyproj==3.8.0
     python3 scripts/refresh-shapes.py --check                    # compare every shape, write nothing
     python3 scripts/refresh-shapes.py HistoricDistricts Libraries
     python3 scripts/refresh-shapes.py Subway                     # MTA subway entrances and exits
@@ -213,14 +213,14 @@ def bike_route_details(record: list, sources: list[int], sides: list[int]) -> tu
 
 def joined_line(segments: list, shape_type: int):
     """The segments as one line of several parts."""
-    line = shapefile.Shape(shapeType=shape_type)
-    line.points, line.parts = [], []
+    points, parts = [], []
     for segment in segments:
         starts = list(segment.parts) + [len(segment.points)]
         for begin, end in zip(starts, starts[1:]):
-            line.parts.append(len(line.points))
-            line.points.extend(segment.points[begin:end])
-    return line
+            parts.append(len(points))
+            points.extend(segment.points[begin:end])
+    # pyshp 3 takes the points when the shape is made (it refuses an empty line)
+    return shapefile.Shape(shapeType=shape_type, points=points, parts=parts)
 
 
 def bike_routes(export: Layer) -> tuple[Layer, list[str]]:
@@ -442,10 +442,8 @@ def reproject(layer: Layer, source_crs: str | None) -> Layer:
     transform = Transformer.from_crs(source_crs, "EPSG:4326", always_xy=True).transform
     shapes = []
     for shp in layer.shapes:
-        moved = shapefile.Shape(shapeType=shp.shapeType)
-        moved.points = [transform(x, y) for x, y in shp.points]
-        moved.parts = list(shp.parts)
-        shapes.append(moved)
+        moved = [transform(x, y) for x, y in shp.points]
+        shapes.append(shapefile.Shape(shapeType=shp.shapeType, points=moved, parts=list(shp.parts)))
     return Layer(layer.fields, shapes, layer.records, layer.shape_type, layer.prj)
 
 
