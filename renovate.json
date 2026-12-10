@@ -111,17 +111,6 @@
       "groupSlug": "docker-images"
     },
     {
-      "description": "pyproj 3.6.1 has wheels up to Python 3.12; keep the shape refresh test step on 3.12",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchPackageNames": [
-        "python"
-      ],
-      "matchCurrentValue": "3.12",
-      "enabled": false
-    },
-    {
       "description": "Major .NET image updates move the build and runtime off the target framework (net11.0); approve from the Dependency Dashboard together with a framework upgrade",
       "matchManagers": [
         "dockerfile"

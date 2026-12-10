@@ -10,7 +10,7 @@ Districts already in the file are left as they are, except one stored with an
 unpadded LP number (LP-2665 for LP-02665): the UI and the attribute lookup use
 the padded form, so that record is replaced by Open Data's.
 
-    pip install pyshp==2.3.1 pyproj==3.6.1
+    pip install pyshp==2.3.1 pyproj==3.8.0
     python3 scripts/add-historic-districts.py LP-02665 LP-02683
 
 Rebuilding an existing district from Open Data this way matches its outline in
