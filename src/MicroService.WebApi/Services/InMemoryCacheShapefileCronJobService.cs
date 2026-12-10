@@ -10,7 +10,7 @@ namespace MicroService.WebApi.Services
 {
     internal class InMemoryCacheShapefileCronJobService : CronJobService
     {
-        private readonly object _sync = new();
+        private readonly Lock _sync = new();
         private bool _stopped;
         private readonly IMemoryCache _cache;
         private readonly CronJobServiceHealthCheck _cronJobServiceHealthCheck;

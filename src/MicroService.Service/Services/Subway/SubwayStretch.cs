@@ -61,8 +61,11 @@ namespace MicroService.Service.Services.Subway
         public SubwayStretch(IReadOnlyCollection<(double Latitude, double Longitude)> points, double radiusMetres, double stubMetres, double marginMetres)
         {
             ArgumentNullException.ThrowIfNull(points);
-            ArgumentOutOfRangeException.ThrowIfZero(points.Count, nameof(points));
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(points.Count, MaxPoints, nameof(points));
+            if (points.Count == 0 || points.Count > MaxPoints)
+            {
+                throw new ArgumentOutOfRangeException(nameof(points), points.Count, $"There are 1 to {MaxPoints} points.");
+            }
+
             if (!double.IsFinite(radiusMetres) || radiusMetres < MinRadiusMetres || radiusMetres > MaxRadiusMetres)
             {
                 throw new ArgumentOutOfRangeException(nameof(radiusMetres), radiusMetres, $"The radius is {MinRadiusMetres} to {MaxRadiusMetres} metres.");
@@ -137,8 +140,8 @@ namespace MicroService.Service.Services.Subway
             }
 
             var frame = new LocalFrame(lines.EnvelopeInternal.Centre);
-            var localParts = parts.Select(p => frame.ToLocal(p, factory)).ToList();
-            var indexes = localParts.Select(p => new LengthIndexedLine(p)).ToList();
+            var localParts = parts.ConvertAll(p => frame.ToLocal(p, factory));
+            var indexes = localParts.ConvertAll(p => new LengthIndexedLine(p));
             var positions = Assign(localParts, indexes, Points.Select(p => factory.CreatePoint(frame.ToLocal(p.Longitude, p.Latitude))));
             var graph = new PartGraph(localParts, positions);
             var ranges = new Dictionary<int, (double From, double To)>();
@@ -187,7 +190,7 @@ namespace MicroService.Service.Services.Subway
         /// <returns>For each part, its stations' positions along it.</returns>
         private List<List<double>> Assign(List<LineString> parts, List<LengthIndexedLine> indexes, IEnumerable<Point> stations)
         {
-            var positions = parts.Select(_ => new List<double>()).ToList();
+            var positions = parts.ConvertAll(_ => new List<double>());
 
             foreach (var station in stations)
             {
@@ -220,9 +223,12 @@ namespace MicroService.Service.Services.Subway
             {
                 // A loop with stations is kept whole when it leads to more, and is otherwise
                 // between its first and last (more than one spot, or it would be a stub)
-                return positions.Count == 0 ? null
-                    : toStart ? (index.StartIndex, index.EndIndex)
-                    : (positions.Min(), positions.Max());
+                if (positions.Count == 0)
+                {
+                    return null;
+                }
+
+                return toStart ? (index.StartIndex, index.EndIndex) : (positions.Min(), positions.Max());
             }
 
             if (positions.Count == 0)
@@ -385,7 +391,7 @@ namespace MicroService.Service.Services.Subway
 
             public int End(int part) => _end[part];
 
-            public IReadOnlyList<int> PartsAt(int end) => _partsAtEnd[end];
+            public List<int> PartsAt(int end) => _partsAtEnd[end];
 
             /// <summary>
             /// A part whose ends are one.

@@ -117,7 +117,7 @@ namespace MicroService.Test.Unit
 
             Assert.Contains("ShapeConfiguration:ShapeRootDirectory", exception.Message);
         }
-    
+
         // Directly, or through a base such as AbstractPointShapeService<T>
         private static bool DerivesFromShapeService(Type type)
         {

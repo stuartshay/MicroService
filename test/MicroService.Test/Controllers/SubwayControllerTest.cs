@@ -346,7 +346,7 @@ namespace MicroService.Test.Controllers
             Assert.Equal(21, properties.Count(p => p.GetProperty("complexId").GetInt32() == 612));
 
             // By complex, then station
-            var order = properties.Select(p => (p.GetProperty("complexId").GetInt32(), p.GetProperty("stationId").GetInt32())).ToList();
+            var order = properties.ConvertAll(p => (p.GetProperty("complexId").GetInt32(), p.GetProperty("stationId").GetInt32()));
             Assert.Equal(order.OrderBy(o => o.Item1).ThenBy(o => o.Item2), order);
 
             // One elevator, at Times Sq: elevator is true exactly when the type is Elevator
@@ -474,13 +474,13 @@ namespace MicroService.Test.Controllers
             Assert.Equal("ODbL-1.0", document.RootElement.GetProperty("license").GetString());
 
             var features = document.RootElement.GetProperty("features").EnumerateArray().ToList();
-            var properties = features.Select(f => f.GetProperty("properties")).ToList();
+            var properties = features.ConvertAll(f => f.GetProperty("properties"));
             Assert.Equal(13, features.Count);
             Assert.Equal(9, properties.Count(p => p.GetProperty("complexId").GetInt32() == 611));
             Assert.Equal(4, properties.Count(p => p.GetProperty("complexId").GetInt32() == 612));
 
             // By complex
-            var complexIds = properties.Select(p => p.GetProperty("complexId").GetInt32()).ToList();
+            var complexIds = properties.ConvertAll(p => p.GetProperty("complexId").GetInt32());
             Assert.Equal(complexIds.Order(), complexIds);
 
             var building = Assert.Single(properties, p => p.GetProperty("kind").GetString() == "building" && p.GetProperty("complexId").GetInt32() == 611);
@@ -597,7 +597,7 @@ namespace MicroService.Test.Controllers
             Assert.Equal(20, cityHall.GetProperty("complexId").GetInt32());
 
             var properties = brooklynBridgeDocument.RootElement.GetProperty("features").EnumerateArray().Select(f => f.GetProperty("properties")).ToList();
-            var osmIds = properties.Select(p => p.GetProperty("osmId").GetString()).ToList();
+            var osmIds = properties.ConvertAll(p => p.GetProperty("osmId").GetString());
             Assert.Contains("way/905647492", osmIds);
             Assert.Contains("way/905647493", osmIds);
             Assert.DoesNotContain("way/907577713", osmIds);

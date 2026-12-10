@@ -118,8 +118,9 @@ class FetchTest(unittest.TestCase):
             raise TimeoutError("timed out")
 
         waits = []
+        retry = ro.Retry(("a",), 3, 1)
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
-            ro.fetch("query", post=post, sleep=waits.append, retry=ro.Retry(("a",), 3, 1))
+            ro.fetch("query", post=post, sleep=waits.append, retry=retry)
         self.assertEqual(waits, [1, 2])
 
     def test_posts_only_to_the_overpass_servers(self):

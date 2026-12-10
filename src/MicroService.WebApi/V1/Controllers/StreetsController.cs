@@ -165,9 +165,9 @@ namespace MicroService.WebApi.V1.Controllers
         {
             _logger.LogWarning(exception, "The street centerline could not be read");
             return Problem(
-                title: "The street centerline could not be read",
                 detail: "NYC Open Data did not answer; try again later.",
-                statusCode: StatusCodes.Status502BadGateway);
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "The street centerline could not be read");
         }
 
         private List<string> ValidateNames(string? names)

@@ -115,7 +115,7 @@ namespace MicroService.Service.Services.Streets
             }
 
             using var document = await GetJsonAsync(SearchQuery(text, borough), cancellationToken).ConfigureAwait(false);
-            IReadOnlyList<StreetName> names = document.RootElement.EnumerateArray()
+            var names = document.RootElement.EnumerateArray()
                 .Select(ToStreetName)
                 .OfType<StreetName>()
                 .ToList();

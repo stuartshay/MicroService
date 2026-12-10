@@ -52,11 +52,20 @@ mkdir -p "${RESULTS_DIRECTORY}"
 find "${RESULTS_DIRECTORY}" -mindepth 1 -delete
 
 printf '[sonar] Starting analysis for %s\n' "${PROJECT_KEY}"
+# Ignored on purpose: S6960 on SubwayController. Splitting it would move its endpoints to other
+# controllers, changing the OpenAPI operation tags and the Swagger UI groups of /api/v1/Subway.
+# (Analyzer rules reported as external_roslyn ignore these settings; they're set in .editorconfig.)
+# Coverage covers the API's C# only: the Python scripts' tests run in `make test` and CI, but
+# no Python coverage report is imported, so the scripts (and their tests) would count as uncovered.
 dotnet-sonarscanner begin \
     "/k:${PROJECT_KEY}" \
     "/d:sonar.host.url=${SONAR_HOST_URL}" \
     "/d:sonar.token=${SONAR_TOKEN}" \
     "/d:sonar.exclusions=src/**/Program.cs,src/**/Extensions/**/*.cs" \
+    "/d:sonar.coverage.exclusions=scripts/**" \
+    "/d:sonar.issue.ignore.multicriteria=subwayController" \
+    "/d:sonar.issue.ignore.multicriteria.subwayController.ruleKey=csharpsquid:S6960" \
+    "/d:sonar.issue.ignore.multicriteria.subwayController.resourceKey=src/MicroService.WebApi/V1/Controllers/SubwayController.cs" \
     "/d:sonar.cs.vscoveragexml.reportsPaths=${RESULTS_DIRECTORY}/*.xml" \
     "/d:sonar.cs.vstest.reportsPaths=${RESULTS_DIRECTORY}/*.trx"
 

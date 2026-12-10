@@ -43,16 +43,18 @@ namespace MicroService.Service.Services.Layers
         public const string Point = "point";
         public const string Line = "line";
 
+        private const string LpNumber = "lp_number";
+
         public static IReadOnlyList<LayerDefinition> All { get; } =
         [
             new(ShapeProperties.BoroughBoundaries, "Borough Boundaries", Polygon, "#6B7280",
                 "NYC Open Data gthc-hcne", "2026-11-02", "BoroName", []),
             new(ShapeProperties.HistoricDistricts, "Historic Districts", Polygon, "#B45309",
                 "NYC Open Data skyk-mpzq", "2026-06-18", "area_name",
-                [new("LP number", "lp_number"), new("Designated", "desdate")], IdField: "lp_number"),
+                [new("LP number", LpNumber), new("Designated", "desdate")], IdField: LpNumber),
             new(ShapeProperties.ScenicLandmarks, "Scenic Landmarks", Polygon, "#047857",
                 "NYC Open Data qexa-qpj6", "2026-06-18", "scen_lm_na",
-                [new("LP number", "lp_number"), new("Designated", "desdate")], IdField: "lp_number"),
+                [new("LP number", LpNumber), new("Designated", "desdate")], IdField: LpNumber),
             new(ShapeProperties.PrivatelyOwnedPublicSpaces, "Privately Owned Public Spaces", Point, "#7C3AED",
                 "NYC Open Data rvih-nhyn", "2026-11-05", "building_a",
                 [new("Building", "building_n"), new("Space", "public_spa"), new("Hours", "hour_of_ac"), new("Amenities", "amenities_")]),

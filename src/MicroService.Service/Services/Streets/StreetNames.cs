@@ -62,7 +62,26 @@ namespace MicroService.Service.Services.Streets
             var first = Choices(words[0], leading: true);
             var last = words.Length >= 3 ? Choices(words[^1], leading: false) : [words[^1]];
             var middle = string.Join(' ', words[1..^1]);
+            var spellings = Combine(first, middle, last);
 
+            // The name as written comes first, single-spaced
+            var written = string.Join(' ', words);
+            var index = spellings.FindIndex(s => Collapse(s) == written);
+            if (index > 0)
+            {
+                var spelling = spellings[index];
+                spellings.RemoveAt(index);
+                spellings.Insert(0, spelling);
+            }
+
+            return spellings;
+        }
+
+        /// <summary>
+        /// Every first word with every last word around the middle, each spelling once.
+        /// </summary>
+        private static List<string> Combine(string[] first, string middle, string[] last)
+        {
             var spellings = new List<string>();
             foreach (var start in first)
             {
@@ -77,16 +96,6 @@ namespace MicroService.Service.Services.Streets
                         spellings.Add(spelling);
                     }
                 }
-            }
-
-            // The name as written comes first, single-spaced
-            var written = string.Join(' ', words);
-            var index = spellings.FindIndex(s => Collapse(s) == written);
-            if (index > 0)
-            {
-                var spelling = spellings[index];
-                spellings.RemoveAt(index);
-                spellings.Insert(0, spelling);
             }
 
             return spellings;

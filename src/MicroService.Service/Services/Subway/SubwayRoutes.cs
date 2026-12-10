@@ -26,23 +26,27 @@ namespace MicroService.Service.Services.Subway
 
         private const string Yellow = "#FCCC0A";
 
+        private const string Green = "#00933C";
+
+        private const string Orange = "#FF6319";
+
         private static readonly Dictionary<string, string> Colors = new(StringComparer.Ordinal)
         {
             ["1"] = "#EE352E",
             ["2"] = "#EE352E",
             ["3"] = "#EE352E",
-            ["4"] = "#00933C",
-            ["5"] = "#00933C",
-            ["5 Peak"] = "#00933C",
-            ["6"] = "#00933C",
+            ["4"] = Green,
+            ["5"] = Green,
+            ["5 Peak"] = Green,
+            ["6"] = Green,
             ["7"] = "#B933AD",
             ["A"] = Blue,
             ["C"] = Blue,
             ["E"] = Blue,
-            ["B"] = "#FF6319",
-            ["D"] = "#FF6319",
-            ["F"] = "#FF6319",
-            ["M"] = "#FF6319",
+            ["B"] = Orange,
+            ["D"] = Orange,
+            ["F"] = Orange,
+            ["M"] = Orange,
             ["G"] = "#6CBE45",
             ["J"] = "#996633",
             ["Z"] = "#996633",

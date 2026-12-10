@@ -251,9 +251,7 @@ namespace MicroService.Test.Unit
             Assert.Equal(212550.02, point.Y, 0.5);
         }
 
-        private sealed class UnattributedShape
-        {
-        }
+        private sealed class UnattributedShape;
 
         private sealed class UnattributedShapeService : AbstractShapeService<UnattributedShape>
         {
