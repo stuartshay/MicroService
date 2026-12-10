@@ -56,10 +56,12 @@ class SectionsTest(unittest.TestCase):
     def test_rejects_blank_repeated_and_points(self):
         with self.assertRaisesRegex(ValueError, "no sections"):
             fcs.sections({"type": "FeatureCollection", "features": []})
+        blank = collection("")
         with self.assertRaisesRegex(ValueError, "no number"):
-            fcs.sections(collection(""))
+            fcs.sections(blank)
+        repeated = collection("5", "5")
         with self.assertRaisesRegex(ValueError, "repeated: 5"):
-            fcs.sections(collection("5", "5"))
+            fcs.sections(repeated)
         point = collection("7")
         point["features"][0]["geometry"] = {"type": "Point", "coordinates": [-74.0, 40.65]}
         with self.assertRaisesRegex(ValueError, "not a polygon"):

@@ -10,3 +10,10 @@ dotnet_diagnostic.CA1861.severity = warning
 dotnet_diagnostic.SYSLIB1045.severity = warning
 dotnet_diagnostic.xUnit1042.severity = warning
 dotnet_diagnostic.xUnit2032.severity = warning
+
+[src/MicroService.WebApi/V1/Controllers/*.cs]
+# RCS1226 (wrap doc comment paragraphs in <para>) doesn't fit here: a controller's <remarks>
+# become its OpenAPI description, and the Microsoft.AspNetCore.OpenApi generator renders <para>
+# as a four-space-indented block (a code block in Swagger UI) and drops the <c> formatting.
+# A blank /// line between paragraphs keeps both.
+dotnet_diagnostic.RCS1226.severity = none

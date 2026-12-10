@@ -48,11 +48,11 @@ namespace MicroService.Service.Models.FlatFileModels
         public double GTFSLongitude { get; set; }
 
         [CsvColumn("North Direction Label")]
-        [CsvNullValues(["", "NaN"])]
+        [CsvNullValues("", "NaN")]
         public string NorthDirectionLabel { get; set; } = string.Empty;
 
         [CsvColumn("South Direction Label")]
-        [CsvNullValues(["", "NaN"])]
+        [CsvNullValues("", "NaN")]
         public string SouthDirectionLabel { get; set; } = string.Empty;
 
         // 0 not accessible, 1 fully accessible, 2 partly accessible (see ADA Notes)
@@ -69,7 +69,7 @@ namespace MicroService.Service.Models.FlatFileModels
         public bool ADASouthbound { get; set; }
 
         [CsvColumn("ADA Notes")]
-        [CsvNullValues(["", "NaN"])]
+        [CsvNullValues("", "NaN")]
         public string ADANotes { get; set; } = string.Empty;
     }
 }

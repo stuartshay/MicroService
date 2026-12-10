@@ -78,7 +78,7 @@ namespace MicroService.Test.Integration
             var manhattan = document.RootElement.GetProperty("features").EnumerateArray()
                 .Single(f => f.GetProperty("properties").GetProperty("title").GetString() == "Manhattan");
             Assert.False(manhattan.GetProperty("properties").TryGetProperty("details", out _));
-            var drawn = manhattan.GetProperty("geometry").GetProperty("coordinates").EnumerateArray().Sum(p => p.EnumerateArray().Sum(r => r.GetArrayLength()));
+            var drawn = manhattan.GetProperty("geometry").GetProperty("coordinates").EnumerateArray().SelectMany(p => p.EnumerateArray()).Sum(r => r.GetArrayLength());
             var stored = _fixture.BoroughBoundariesService.GetFeatures().Single(f => Convert.ToInt32(f.Attributes["BoroCode"]) == 1).Geometry.NumPoints;
             Assert.InRange(drawn, 1, stored - 1);
         }

@@ -151,7 +151,7 @@ namespace MicroService.WebApi.V1.Controllers
             if (validate == null)
                 return NoContent();
 
-            var results = _shapeServiceResolver!(request.Type.ToString()).GetFeatureLookup(request.X, request.Y, request.Datum);
+            var results = _shapeServiceResolver(request.Type.ToString()).GetFeatureLookup(request.X, request.Y, request.Datum);
             if (results == null)
                 return NotFound();
 

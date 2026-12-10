@@ -54,9 +54,9 @@ namespace MicroService.Test.Unit
                 ["type", "entry", "exit", "elevator", "stationId", "complexId", "stopName", "routes"],
                 feature.Attributes.GetNames());
             Assert.Equal("Elevator", feature.Attributes["type"]);
-            Assert.Equal(true, feature.Attributes["entry"]);
-            Assert.Equal(false, feature.Attributes["exit"]);
-            Assert.Equal(true, feature.Attributes["elevator"]);
+            Assert.True(Assert.IsType<bool>(feature.Attributes["entry"]));
+            Assert.False(Assert.IsType<bool>(feature.Attributes["exit"]));
+            Assert.True(Assert.IsType<bool>(feature.Attributes["elevator"]));
             Assert.Equal(308, feature.Attributes["stationId"]);
             Assert.Equal(611, feature.Attributes["complexId"]);
             Assert.Equal("Cathedral Pkwy (110 St)", feature.Attributes["stopName"]);

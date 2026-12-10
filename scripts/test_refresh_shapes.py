@@ -55,8 +55,9 @@ class ConversionTest(unittest.TestCase):
 
     def test_convert_refuses_an_export_without_a_field(self):
         shape = rs.Shape(dataset="x", target="t", fields=(rs.Field("a", "C", 1, 0, "missing"),))
+        export = layer([["other", "C", 1, 0]], [["v"]])
         with self.assertRaises(RuntimeError):
-            rs.convert(shape, layer([["other", "C", 1, 0]], [["v"]]))
+            rs.convert(shape, export)
 
     def test_reproject_state_plane_feet_to_lon_lat(self):
         # The pair AbstractShapeServiceTest converts: NY State Plane Long Island feet to WGS 84
@@ -248,6 +249,14 @@ class BikeRoutesTest(unittest.TestCase):
         self.assertEqual(result.shapes[1].points, [(2.0, 2.0)])
         self.assertEqual(notes, ["left out 1 retired routes and 1 segments without a line",
                                  "3 segments in 2 routes"])
+
+    def test_direction_is_two_way_one_way_or_blank(self):
+        export = rs.convert(rs.SHAPES["BikeRoutes"], self.export())
+        direction = rs.BIKE_ROUTE_FIELDS.index(next(f for f in rs.BIKE_ROUTE_FIELDS if f.name == "direction"))
+        for bikedir, expected in (("2", "Two-way"), ("L", "One-way"), ("R", "One-way"), ("", ""), ("X", "")):
+            export.records[0][export.names.index("bikedir")] = bikedir
+            result, _ = rs.bike_routes(export)
+            self.assertEqual(result.records[0][direction], expected, bikedir)
 
     def test_refuses_an_export_without_the_lane_fields(self):
         export = layer([f for f in self.export_fields if f[0] != "tf2facilit"], [])

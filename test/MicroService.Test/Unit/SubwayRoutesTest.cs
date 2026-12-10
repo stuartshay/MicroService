@@ -20,7 +20,7 @@ namespace MicroService.Test.Unit
         public void Order_HandlesEqualNullAndEmpty()
         {
             var order = SubwayRoutes.Order;
-            var code = "A";
+            const string code = "A";
 
             Assert.Equal(0, order.Compare(code, code));
             Assert.Equal(0, order.Compare("A", new string('A', 1)));
