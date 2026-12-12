@@ -21,7 +21,7 @@ in the refresh plan's inventory on 2026-11-01.
 | `CommunityDistricts` | `Community_Districts/nycd` | NAD83 | `5crt-au7u` |
 | `DSNYDistricts` | `DSNY_Districts/WGS84/dsny` | WGS84 | `i6mn-amj2` |
 | `HistoricDistricts` | `Historic_Districts/WGS84/Historic_Districts` | WGS84 | `skyk-mpzq` (map view `xbvj-gfnw`), refreshed 2026-11-22: 141 from the city and 18 kept |
-| `IndividualLandmarkSite` | `Individual_Landmark_Sites/Individual_Landmark_Sites` | WGS84 | `buis-pvji` (map view `ts56-fkf5`) |
+| `IndividualLandmarkSite` | `Individual_Landmark_Sites/Individual_Landmark_Sites` | WGS84 | `buis-pvji` (map view `ts56-fkf5`), refreshed 2026-12-12: 1,545 from the city and 1 kept (LP-00317A) |
 | `IndividualLandmarkHistoricDistricts` | `LPC_Individual_Landmark_and_Historic_Building_Database/…_20231209` | WGS84 | `gpmc-yuvp` |
 | `NationalRegisterHistoricPlaces` | `National_Register_ Historic_Places/WGS84/HRHP` | WGS84 | Not on NYC Open Data; origin unknown |
 | `Neighborhoods` | `Neighborhoods/nynta` | NAD83 | 2010 Neighborhood Tabulation Areas, retired |
@@ -41,7 +41,7 @@ in the refresh plan's inventory on 2026-11-01.
 | `CemeterySections` | `Cemetery_Sections/WGS84/Cemetery_Sections` | WGS84 | Green-Wood Cemetery's own section outlines (Alliance for Public Gardens GIS, Green-Wood Cemetery), 227 sections, snapshot 2026-12-03 by `scripts/fetch-cemetery-sections.py` |
 | `BikeRoutes` | `Bike_Routes/WGS84/Bike_Routes` | WGS84 | NYC DOT bike routes `mzxg-pwib` (map view `9e2b-mctv`), 4,532 routes joining 24,451 current segments (data updated 2026-07-24), added 2026-12-08 |
 
-`scripts/refresh-shapes.py` refreshes the borough, Historic Districts, Scenic Landmarks,
+`scripts/refresh-shapes.py` refreshes the borough, Individual Landmark Sites, Historic Districts, Scenic Landmarks,
 the 2020 NTAs (`NeighborhoodTabulationAreas`, with the field names of DCP's release:
 `NTA2020`, `NTAName`, `CDTA2020`, ...), the four map layer shapes and the subway entrances
 (`Subway`, from data.ny.gov) from their Open Data exports (`--check` compares without writing),
@@ -49,7 +49,7 @@ for the [map layers plan](../docs/archive/map-layers-plan-2026-11.md). Historic 
 Landmarks export in NY State Plane feet although their `.prj` says WGS 84, so the script
 reprojects them; it keeps the features the city's file no longer has (owner decision,
 2026-11-22), marked `kept` = `Yes`, so CoreDataStore's LP number lookups still find them.
-Text is UTF-8 (each written file has a `.cpg`). The subway entrances' fields are renamed
+Individual Landmark Sites keep the field names the mapping profile reads (`date_des_d`, `landmark_t`, `lpc_site_d`, `lpc_site_s`; the export calls them `date_desda`, `landmarkty`, `lpc_sitede`, `lpc_sitest`), number `objectid` in the export's order (the export has none) and write the 2026 sites' landmark type `Individual` as `Individual Landmark`, like the rest. Text is UTF-8 (each written file has a `.cpg`). The subway entrances' fields are renamed
 from the export's 10-character cuts (`station_id`, `complex_id`, `gtfs_stop`, `stop_name`,
 `line`, `division`, `borough`, `routes`, `type`, `entry`, `exit`, `latitude`, `longitude`)
 and the rows sorted by station and position, as the export's order changes between downloads.
