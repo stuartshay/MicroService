@@ -196,6 +196,55 @@ class NeighborhoodTabulationAreasTest(unittest.TestCase):
             "MN03 Lower East Side-Chinatown (CD 3 Equivalent)", 16493.5639501, 11541430.7896]])
 
 
+class LandmarkSitesTest(unittest.TestCase):
+    """LPC's individual landmark sites (buis-pvji): the export with the old file's field names."""
+
+    export_fields = [["borough", "C", 254, 0], ["block", "N", 33, 31], ["lot", "N", 33, 31],
+                     ["address", "C", 254, 0], ["bbl", "N", 33, 31], ["lpc_name", "C", 254, 0],
+                     ["lpc_lpnumb", "C", 254, 0], ["lpc_sitede", "C", 254, 0], ["lpc_sitest", "C", 254, 0],
+                     ["lpc_altern", "C", 254, 0], ["date_desda", "D", 8, 0], ["time_desda", "C", 254, 0],
+                     ["landmarkty", "C", 254, 0], ["url_report", "C", 254, 0], ["cd", "C", 254, 0],
+                     ["shape_leng", "N", 33, 31], ["shape_area", "N", 33, 31]]
+
+    def row(self, lp_number, kind="Individual Landmark"):
+        return ["BK", 174.0, 1201.0, "362 SCHERMERHORN STREET ", 3001741201.0, "Public School 15 Annex",
+                lp_number, "Borough of Brooklyn, Tax Map Block 174, Lot 1201", "Designated", "",
+                date(2026, 4, 7), "00:00:00.000", kind, "", "302", 257.19, 4003.79]
+
+    def test_is_the_lpc_dataset_keeping_the_sites_it_drops(self):
+        shape = rs.SHAPES["IndividualLandmarkSite"]
+        self.assertEqual(shape.dataset, "buis-pvji")
+        self.assertEqual(shape.target, "Individual_Landmark_Sites/Individual_Landmark_Sites")
+        self.assertEqual(shape.key, "lpc_lpnumb")
+        self.assertTrue(shape.keep_dropped)
+        self.assertIsNone(shape.source_crs)
+
+    def test_fields_take_the_old_names_rows_are_numbered_and_the_type_is_written_out(self):
+        shape = rs.SHAPES["IndividualLandmarkSite"]
+        export = layer(self.export_fields, [self.row("LP-02694", "Individual"), self.row("LP-02695")], shape_type=5)
+
+        result, fixes = shape.reconcile(rs.convert(shape, export))
+
+        self.assertEqual(result.names, [
+            "address", "bbl", "block", "borough", "date_des_d", "time_des_d", "landmark_t", "lot", "lpc_altern",
+            "lpc_lpnumb", "lpc_name", "lpc_site_d", "lpc_site_s", "objectid", "shape_area", "shape_leng",
+            "url_report"])
+        first = dict(zip(result.names, result.records[0]))
+        self.assertEqual(first["address"], "362 SCHERMERHORN STREET")
+        self.assertEqual(first["date_des_d"], date(2026, 4, 7))
+        self.assertEqual(first["lpc_site_d"], "Borough of Brooklyn, Tax Map Block 174, Lot 1201")
+        self.assertEqual(first["lpc_site_s"], "Designated")
+        self.assertEqual(first["landmark_t"], "Individual Landmark")
+        self.assertEqual([r[result.names.index("objectid")] for r in result.records], [1.0, 2.0])
+        self.assertEqual(fixes, ["LP-02694: landmark type Individual -> Individual Landmark"])
+
+    def test_refuses_an_export_without_the_renamed_fields(self):
+        shape = rs.SHAPES["IndividualLandmarkSite"]
+        fields = [f if f[0] != "lpc_sitest" else ["lpc_site_s", "C", 254, 0] for f in self.export_fields]
+        with self.assertRaisesRegex(RuntimeError, "lpc_sitest"):
+            rs.convert(shape, layer(fields, [self.row("LP-02696")], shape_type=5))
+
+
 class BikeRoutesTest(unittest.TestCase):
     """NYC DOT bike routes (mzxg-pwib): current routes, with readable fields, a line per route."""
 

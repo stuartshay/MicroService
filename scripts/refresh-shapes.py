@@ -15,6 +15,7 @@ can sort its rows, for an export that comes in no fixed order.
     pip install pyshp==3.1.14 pyproj==3.8.0
     python3 scripts/refresh-shapes.py --check                    # compare every shape, write nothing
     python3 scripts/refresh-shapes.py HistoricDistricts Libraries
+    python3 scripts/refresh-shapes.py IndividualLandmarkSite     # LPC's individual landmark sites
     python3 scripts/refresh-shapes.py Subway                     # MTA subway entrances and exits
     python3 scripts/refresh-shapes.py NeighborhoodTabulationAreas  # 2020 NTAs in WGS 84
 
@@ -272,6 +273,27 @@ LANDMARK_DATES = (
     Field("shape_leng", "N", 33, 31, "shape_leng", number),
 )
 
+def landmark_sites(layer: Layer) -> tuple[Layer, list[str]]:
+    """LPC's individual landmark sites (buis-pvji) as the file has always had them.
+
+    The export has no objectid, so the rows are numbered in the export's order, as the old file's
+    were. Its newest sites (2026) say landmark type "Individual" where every other site says
+    "Individual Landmark"; they are written the same way as the rest.
+    """
+    names = [f[0] for f in layer.fields]
+    objectid, kind, lp_number = names.index("objectid"), names.index("landmark_t"), names.index("lpc_lpnumb")
+    fixes = []
+    records = []
+    for row, record in enumerate(layer.records, start=1):
+        record = list(record)
+        record[objectid] = float(row)
+        if record[kind] == "Individual":
+            record[kind] = "Individual Landmark"
+            fixes.append(f"{record[lp_number]}: landmark type Individual -> Individual Landmark")
+        records.append(record)
+    return Layer(layer.fields, layer.shapes, records, layer.shape_type, layer.prj), fixes
+
+
 SHAPES: dict[str, Shape] = {
     # The borough shape moves from the NAD83 release to the WGS 84 export, with the field
     # names (and types) of the NAD83 file the mapping profile reads
@@ -298,6 +320,35 @@ SHAPES: dict[str, Shape] = {
         key="lp_number",
         keep_dropped=True,
         source_crs="EPSG:2263",
+    ),
+    # Individual landmark sites, with the field names (and types) of the 2023 file the mapping
+    # profile reads; the export renamed four of them and dropped objectid (numbered by
+    # landmark_sites). Its geometry is lon/lat, as its .prj says.
+    "IndividualLandmarkSite": Shape(
+        dataset="buis-pvji",
+        target="Individual_Landmark_Sites/Individual_Landmark_Sites",
+        fields=(
+            Field("address", "C", 254, 0, "address", text),
+            Field("bbl", "N", 33, 31, "bbl", number),
+            Field("block", "N", 33, 31, "block", number),
+            Field("borough", "C", 254, 0, "borough", text),
+            Field("date_des_d", "D", 8, 0, "date_desda"),
+            Field("time_des_d", "C", 254, 0, "time_desda", text),
+            Field("landmark_t", "C", 254, 0, "landmarkty", text),
+            Field("lot", "N", 33, 31, "lot", number),
+            Field("lpc_altern", "C", 254, 0, "lpc_altern", text),
+            Field("lpc_lpnumb", "C", 254, 0, "lpc_lpnumb", text),
+            Field("lpc_name", "C", 254, 0, "lpc_name", text),
+            Field("lpc_site_d", "C", 254, 0, "lpc_sitede", text),
+            Field("lpc_site_s", "C", 254, 0, "lpc_sitest", text),
+            Field("objectid", "N", 33, 31, "bbl", lambda _: None),
+            Field("shape_area", "N", 33, 31, "shape_area", number),
+            Field("shape_leng", "N", 33, 31, "shape_leng", number),
+            Field("url_report", "C", 254, 0, "url_report", text),
+        ),
+        key="lpc_lpnumb",
+        keep_dropped=True,
+        reconcile=landmark_sites,
     ),
     "ScenicLandmarks": Shape(
         dataset="qexa-qpj6",

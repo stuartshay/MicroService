@@ -89,6 +89,10 @@ namespace MicroService.Test.Integration
 
         [InlineData("LP-00001", "3079170009", "Pieter Claesen Wyckoff House")]
         [InlineData("LP-00010", "1005450040", "428 Lafayette Street Building")]
+        // Designated 2026-04-07: from the 2026 refresh of the city's file (buis-pvji)
+        [InlineData("LP-02696", "3001741201", "Public School 15 Annex")]
+        // The amendment the city's file now lists as LP-00317; kept under the number CoreDataStore uses
+        [InlineData("LP-00317A", "1019570140", "Alexander Hamilton House, the Grange, Amendment to Landmark Site")]
         [Theory(DisplayName = "Get Feature Attribute Lookup")]
         public void Get_Feature_Attribute_Lookup(object value1, object value2, string expected)
         {
@@ -103,6 +107,19 @@ namespace MicroService.Test.Integration
 
             Assert.NotNull(sut);
             Assert.Equal(expected, result?.AreaName);
+        }
+
+        [Fact(DisplayName = "A site designated in 2026 reads with the old file's field names")]
+        public void Refreshed_Site_Maps_The_Renamed_Fields()
+        {
+            var attributes = new List<KeyValuePair<string, object>> { new("LPNumber", "LP-02696") };
+
+            var result = Assert.Single(_service.GetFeatureLookup(attributes));
+
+            Assert.Equal("Individual Landmark", result.LandmarkType);
+            Assert.Equal("Designated", result.DesignationStatus);
+            Assert.Equal("Borough of Brooklyn, Tax Map Block 174, Lot 1201", result.SiteDesignation);
+            Assert.Contains("2026", result.DesignationDate, StringComparison.Ordinal);
         }
 
         [InlineData("LP-00001", "3079170009", "Pieter Claesen Wyckoff House")]
