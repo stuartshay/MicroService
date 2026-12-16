@@ -51,7 +51,10 @@ namespace MicroService.Service.Models
         [FeatureName("link")]
         public string Link { get; set; } = string.Empty;
 
-        /// <summary>point: the NPS point; polygon: a point inside the property's NPS polygon.</summary>
+        /// <summary>
+        /// point: the NPS point; polygon: a point inside the property's NPS polygon; manual: from
+        /// scripts/national-register-positions.csv, where the NPS positions are outside the property's county.
+        /// </summary>
         [FeatureName("position")]
         public string Position { get; set; } = string.Empty;
 

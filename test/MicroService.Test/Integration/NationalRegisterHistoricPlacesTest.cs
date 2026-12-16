@@ -12,7 +12,7 @@ namespace MicroService.Test.Integration
     {
         public IShapeService<NationalRegisterHistoricPlacesShape> _service;
 
-        private static readonly string[] Positions = ["point", "polygon"];
+        private static readonly string[] Positions = ["point", "polygon", "manual"];
 
         private readonly ITestOutputHelper _testOutputHelper;
 
@@ -95,6 +95,9 @@ namespace MicroService.Test.Integration
             {
                 Assert.Matches("^[0-9]{8,9}$", f.ReferenceNumber);
                 Assert.Contains(f.Position, Positions);
+                // Inside New York State: the NPS has some positions far off (longitude -85.9, latitude 13.9)
+                Assert.InRange(f.X, -79.8, -71.8);
+                Assert.InRange(f.Y, 40.45, 45.05);
             });
             Assert.Equal(features.Count, features.Select(f => f.ReferenceNumber).Distinct().Count());
             Assert.True(features.Count(f => f.DateListed == default) < 20, "listing dates missing");
@@ -148,6 +151,18 @@ namespace MicroService.Test.Integration
             Assert.Equal(county, result.Attributes["County"]);
             Assert.Equal(referenceNumber, result.Attributes["ReferenceNumber"]);
             Assert.Equal("green", result.Attributes["ShapeColor"]);
+        }
+
+        // The NPS point is at longitude -85.9; scripts/national-register-positions.csv places it
+        [Fact(DisplayName = "A property whose NPS point is wrong takes its corrected position")]
+        public void Corrected_Position()
+        {
+            var sut = _service.GetFeatureLookup(-73.9178723, 40.6897526, Datum.Wgs84);
+
+            Assert.NotNull(sut);
+            Assert.Equal("100000812", sut.ReferenceNumber);
+            Assert.Equal("manual", sut.Position);
+            Assert.Equal("Kings", sut.County);
         }
 
         [InlineData(1006187, 732036)]

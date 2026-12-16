@@ -43,7 +43,7 @@ Compared on 2026-11-01 against a fresh Open Data export
 | `ZipCodes` | `35j5-n34v` (ZIP Code Tabulation Areas) | 263 → 221 | 3 |
 | `Subway` | MTA `i9wp-a4ja` on data.ny.gov (Subway Entrances and Exits: 2024) | 1,928 → 2,120 | Done 2026-11-29 (`scripts/refresh-shapes.py Subway`) |
 | `SubwayServiceLines` | MTA `s692-irgq` on data.ny.gov | added 2026-11-20 with 29 | Current |
-| `NationalRegisterHistoricPlaces` | NPS National Register geospatial dataset ([IRMA 2319397](https://irma.nps.gov/DataStore/Reference/Profile/2319397), 2026-09-18) | 6,417 → 6,492 | Done 2026-12-16 (`scripts/refresh-national-register.py`; NRIS reference numbers, replaces the State's older export) |
+| `NationalRegisterHistoricPlaces` | NPS National Register geospatial dataset ([IRMA 2319397](https://irma.nps.gov/DataStore/Reference/Profile/2319397), 2026-09-18) | 6,417 → 6,489 | Done 2026-12-16 (`scripts/refresh-national-register.py`; NRIS reference numbers, replaces the State's older export) |
 | `Neighborhoods` (2010 NTAs) | retired; replaced by the 2020 NTAs | 195 | 4 |
 
 `SubwayServiceLines` (the routes `/api/v1/Subway/lines` draws) was added from the

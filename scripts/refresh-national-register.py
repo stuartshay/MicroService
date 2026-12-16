@@ -10,9 +10,19 @@ table NR_Main with each property's reference number, name, dates and address.
 
 This writes one point per New York State property to
 files/National_Register_Historic_Places/NRHP: the property's NPS point, or for a property
-the NPS drew only as a polygon, a point inside that polygon. Properties with neither are left
-out and listed. A property listed more than once under one reference number (a boundary
-increase, additional documentation) is one row, with its earliest listing date.
+the NPS drew only as a polygon, a point inside that polygon. A property listed more than once
+under one reference number (a boundary increase, additional documentation) is one row, with
+its earliest listing date.
+
+Some NPS positions are wrong (a church in Brooklyn at longitude -85.9, a district at latitude
+13.9), so each point or polygon is checked against the county NR_Main names, from the Census
+Bureau's county boundaries (cb_2024_us_county_500k, downloaded from www2.census.gov), with
+5 km to spare for lighthouses and shores. The property takes the first of its points and
+polygons that passes. scripts/national-register-positions.csv gives the position of a property
+whose NPS positions all fail, or keeps one that is right although it fails (a vessel moved to
+another county); it wins over the NPS. Properties with no NPS position, and those whose
+positions all fail with no row in the CSV, are left out and listed. Its rows can also
+correct NR_Main's county.
 
     pip install pyshp==3.1.14 pyogrio shapely
     python3 scripts/refresh-national-register.py                   # download the newest edition
@@ -25,6 +35,7 @@ Reading the geodatabase needs GDAL, which pyogrio's wheels include.
 from __future__ import annotations
 
 import argparse
+import csv
 import http.client
 import json
 import re
@@ -41,11 +52,17 @@ FILE_HOST = "irma.nps.gov"
 PROFILE_PATH = "/datastore/v7/rest/Profile/{id}"
 DOWNLOAD_PATH = "/DataStore/DownloadFile/{id}"
 FIRST_REFERENCE = 2210280
+COUNTY_HOST = "www2.census.gov"
+COUNTY_PATH = "/geo/tiger/GENZ2024/shp/cb_2024_us_county_500k.zip"
+STATE_FIPS = "36"
+# Degrees a position may lie outside its county: about 5 km
+COUNTY_TOLERANCE = 0.05
 GDB_FILE = "NRIS_CR_Standards_Public.gdb.zip"
 USER_AGENT = "MicroService-refresh-national-register (+https://github.com/stuartshay/MicroService)"
 
 FILES = Path(__file__).resolve().parent.parent / "files"
 TARGET = FILES / "National_Register_Historic_Places" / "NRHP"
+POSITIONS = Path(__file__).resolve().parent / "national-register-positions.csv"
 STATE = "NEW YORK"
 WGS84_PRJ = ('GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],'
              'PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]')
@@ -101,6 +118,8 @@ class Feature:
     contributing: str
     x: float
     y: float
+    # The state's counties the point or polygon is in or near; None when not checked
+    counties: frozenset[str] | None = None
 
     @property
     def is_point(self) -> bool:
@@ -109,6 +128,34 @@ class Feature:
     @property
     def resource_type(self) -> str:
         return RESOURCE_TYPES[self.layer[2:].rsplit("_", 1)[0]]
+
+    def in_county(self, county: str) -> bool:
+        return self.counties is None or county in self.counties
+
+
+@dataclass(frozen=True)
+class Position:
+    """A row of national-register-positions.csv."""
+
+    nris: str
+    x: float
+    y: float
+    # The county, when NR_Main's is wrong; blank keeps it
+    county: str
+    source: str
+
+
+def read_positions(path: Path = POSITIONS) -> dict[str, Position]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    positions = {}
+    for row in rows:
+        nris = text(row["nris"])
+        if nris in positions:
+            raise SystemExit(f"{path.name}: {nris} twice")
+        positions[nris] = Position(nris, float(row["x"]), float(row["y"]), text(row.get("county")),
+                                   text(row["source"]))
+    return positions
 
 
 def merge_listings(rows: list[dict], state: str = STATE) -> dict[str, dict]:
@@ -153,29 +200,54 @@ def choose_feature(features: list[Feature]) -> Feature:
     return min(features, key=lambda f: (not f.is_point, f.contributing != "Individually", f.layer, f.cr_id))
 
 
-def build_rows(listings: dict[str, dict], features: list[Feature]) -> tuple[list[dict], list[dict]]:
-    """One row per listing that has a position, sorted by reference number, and those without."""
+@dataclass
+class Result:
+    rows: list[dict]
+    # No NPS point or polygon
+    missing: list[dict]
+    # Every NPS position outside the property's county, and no row in the positions file
+    rejected: list[dict]
+    # Placed from the positions file
+    placed: list[dict]
+    # Rows of the positions file for no listing
+    unused: list[str]
+
+
+def build_rows(listings: dict[str, dict], features: list[Feature],
+               positions: dict[str, Position] | None = None) -> Result:
+    """One row per listing with a position that passes, sorted by reference number."""
+    positions = positions or {}
     by_property: dict[str, list[Feature]] = {}
     for feature in features:
         if feature.property_id in listings:
             by_property.setdefault(feature.property_id, []).append(feature)
 
-    rows, missing = [], []
+    result = Result([], [], [], [], sorted(set(positions) - set(listings)))
     for ref in sorted(listings):
         listing = listings[ref]
-        candidates = by_property.get(ref)
-        if not candidates:
-            missing.append(listing)
+        candidates = by_property.get(ref, [])
+        valid = [f for f in candidates if f.in_county(listing["county"])]
+        given = positions.get(ref)
+        if given:
+            chosen = choose_feature(candidates) if candidates else None
+            row = {**listing, "county": given.county or listing["county"],
+                   "restype": chosen.resource_type if chosen else "",
+                   "position": "manual", "x": given.x, "y": given.y}
+            result.placed.append({**row, "source": given.source})
+        elif valid:
+            chosen = choose_feature(valid)
+            row = {**listing, "restype": chosen.resource_type,
+                   "position": "point" if chosen.is_point else "polygon",
+                   "x": round(chosen.x, 10), "y": round(chosen.y, 10)}
+        elif candidates:
+            result.rejected.append({**listing, "found": [
+                (f.layer, round(f.x, 4), round(f.y, 4), sorted(f.counties or [])) for f in candidates]})
             continue
-        chosen = choose_feature(candidates)
-        rows.append({
-            **listing,
-            "restype": chosen.resource_type,
-            "position": "point" if chosen.is_point else "polygon",
-            "x": round(chosen.x, 10),
-            "y": round(chosen.y, 10),
-        })
-    return rows, missing
+        else:
+            result.missing.append(listing)
+            continue
+        result.rows.append(row)
+    return result
 
 
 def write_shapefile(path: Path, rows: list[dict]) -> None:
@@ -202,23 +274,31 @@ def read_current(path: Path) -> list[dict]:
         return [record.as_dict() for record in reader.records()]
 
 
-def summary(current: list[dict], rows: list[dict], missing: list[dict], source: str) -> list[str]:
+def summary(current: list[dict], result: Result, source: str) -> list[str]:
+    rows = result.rows
     before = {r["nris"]: r for r in current}
     after = {r["nris"]: r for r in rows}
     added = sorted(set(after) - set(before))
     dropped = sorted(set(before) - set(after))
     positions = Counter(r["position"] for r in rows)
-    types = Counter(r["restype"] for r in rows)
+    types = Counter(r["restype"] for r in rows if r["restype"])
     newest = max((r["listed"] for r in rows if r["listed"]), default="")
     lines = [
         f"source: {source}",
         f"rows: {len(current)} -> {len(rows)} (added {len(added)}, dropped {len(dropped)})",
-        f"positions: {positions['point']} NPS points, {positions['polygon']} inside an NPS polygon",
+        f"positions: {positions['point']} NPS points, {positions['polygon']} inside an NPS polygon, "
+        f"{positions['manual']} from {POSITIONS.name}",
         "types: " + ", ".join(f"{name} {count}" for name, count in sorted(types.items())),
         f"newest listing: {newest}",
-        f"left out, no NPS point or polygon: {len(missing)}",
+        f"from {POSITIONS.name}: {len(result.placed)}",
     ]
-    lines += [f"  {m['nris']} {m['name']} ({m['county']}, {m['status']})" for m in missing]
+    lines += [f"  {p['nris']} {p['name']} ({p['county']}): {p['source']}" for p in result.placed]
+    lines.append(f"left out, every NPS position outside its county: {len(result.rejected)}")
+    lines += [f"  {r['nris']} {r['name']} ({r['county']}): {r['found']}" for r in result.rejected]
+    lines.append(f"left out, no NPS point or polygon: {len(result.missing)}")
+    lines += [f"  {m['nris']} {m['name']} ({m['county']}, {m['status']})" for m in result.missing]
+    if result.unused:
+        lines.append(f"rows of {POSITIONS.name} for no New York listing: " + ", ".join(result.unused))
     if dropped:
         lines.append("dropped: " + ", ".join(dropped[:50]) + (" ..." if len(dropped) > 50 else ""))
     return lines
@@ -236,24 +316,41 @@ def read_table(gdb: str, layer: str, fields: list[str], geometry: bool):
     return rows, (list(geoms) if geometry else [])
 
 
-def read_geodatabase(gdb: str) -> tuple[list[dict], list[Feature]]:
+def read_counties(archive: Path):
+    """The state's counties from the Census file: (names, shapes, an index of their shapes)."""
+    from shapely import wkb
+    from shapely.strtree import STRtree
+
+    records, geoms = read_table(f"/vsizip/{archive}", "cb_2024_us_county_500k", ["STATEFP", "NAME"], geometry=True)
+    names, shapes = [], []
+    for record, geom in zip(records, geoms):
+        if text(record.get("STATEFP")) == STATE_FIPS:
+            names.append(text(record.get("NAME")))
+            shapes.append(wkb.loads(bytes(geom)))
+    return names, shapes, STRtree(shapes)
+
+
+def read_geodatabase(gdb: str, counties, property_ids: set[str]) -> list[Feature]:
+    """The points and polygons of the given properties, each with the counties it is in or near."""
     from shapely import wkb
 
-    main, _ = read_table(gdb, MAIN_TABLE, MAIN_FIELDS, geometry=False)
+    names, shapes, index = counties
     features = []
     for layer in LAYERS:
         records, geoms = read_table(gdb, layer, FEATURE_FIELDS, geometry=True)
         for record, geom in zip(records, geoms):
-            if geom is None:
+            property_id = text(record.get("NR_PROPERTYID"))
+            if geom is None or property_id not in property_ids:
                 continue
             shape = wkb.loads(bytes(geom))
             if shape.is_empty:
                 continue
             point = shape if layer.endswith("_pt") else shape.representative_point()
             x, y = point.coords[0][:2]
-            features.append(Feature(text(record.get("NR_PROPERTYID")), layer, text(record.get("CR_ID")),
-                                    text(record.get("CONTRIBRES")), x, y))
-    return main, features
+            near = frozenset(names[i] for i in index.query(shape, predicate="dwithin", distance=COUNTY_TOLERANCE))
+            features.append(Feature(property_id, layer, text(record.get("CR_ID")),
+                                    text(record.get("CONTRIBRES")), x, y, near))
+    return features
 
 
 def open_geodatabase(path: Path, workdir: Path) -> str:
@@ -294,8 +391,8 @@ def newest_edition(reference: int = FIRST_REFERENCE, fetch=None) -> tuple[int, s
     raise SystemExit(f"reference {profile['referenceId']} has no {GDB_FILE}")
 
 
-def download(file_id: int, target: Path) -> None:
-    response = get(FILE_HOST, DOWNLOAD_PATH.format(id=file_id))
+def download(host: str, path: str, target: Path) -> None:
+    response = get(host, path)
     with target.open("wb") as out:
         while chunk := response.read(1 << 20):
             out.write(chunk)
@@ -304,6 +401,7 @@ def download(file_id: int, target: Path) -> None:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--gdb", type=Path, help=f"a downloaded {GDB_FILE} or .gdb folder (default: download)")
+    parser.add_argument("--counties", type=Path, help="a downloaded cb_2024_us_county_500k.zip (default: download)")
     parser.add_argument("--check", action="store_true", help="print the summary, write nothing")
     return parser.parse_args(argv)
 
@@ -319,14 +417,25 @@ def main(argv: list[str] | None = None) -> int:
             source = f"IRMA reference {reference} ({issued}), file {file_id}"
             archive = work / GDB_FILE
             print(f"downloading {source}", file=sys.stderr)
-            download(file_id, archive)
-        main_rows, features = read_geodatabase(open_geodatabase(archive, work / "gdb"))
+            download(FILE_HOST, DOWNLOAD_PATH.format(id=file_id), archive)
+        county_file = args.counties
+        if not county_file:
+            county_file = work / Path(COUNTY_PATH).name
+            download(COUNTY_HOST, COUNTY_PATH, county_file)
+        gdb = open_geodatabase(archive, work / "gdb")
+        main_rows, _ = read_table(gdb, MAIN_TABLE, MAIN_FIELDS, geometry=False)
+        listings = merge_listings(main_rows)
+        counties = read_counties(county_file)
+        unknown = sorted({l["county"] for l in listings.values()} - set(counties[0]))
+        if unknown:
+            raise SystemExit("counties not in the Census file: " + ", ".join(unknown))
+        features = read_geodatabase(gdb, counties, set(listings))
 
-    rows, missing = build_rows(merge_listings(main_rows), features)
-    print("\n".join(summary(read_current(TARGET), rows, missing, source)))
+    result = build_rows(listings, features, read_positions())
+    print("\n".join(summary(read_current(TARGET), result, source)))
     if not args.check:
-        write_shapefile(TARGET, rows)
-        print(f"wrote {TARGET.relative_to(FILES.parent)}.shp ({len(rows)} points)")
+        write_shapefile(TARGET, result.rows)
+        print(f"wrote {TARGET.relative_to(FILES.parent)}.shp ({len(result.rows)} points)")
     return 0
 
 

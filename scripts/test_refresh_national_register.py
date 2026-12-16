@@ -29,8 +29,8 @@ def listing(ref, name, listed: str | None = "2002-03-12T00:00:00Z", state="NEW Y
     return row
 
 
-def feature(ref, layer, x=-73.9, y=40.6, cr_id="A", contributing="Unknown"):
-    return rn.Feature(ref, layer, cr_id, contributing, x, y)
+def feature(ref, layer, x=-73.9, y=40.6, cr_id="A", contributing="Unknown", counties=None):
+    return rn.Feature(ref, layer, cr_id, contributing, x, y, None if counties is None else frozenset(counties))
 
 
 class MergeListingsTest(unittest.TestCase):
@@ -78,19 +78,61 @@ class BuildRowsTest(unittest.TestCase):
 
     def test_rows_take_the_chosen_position_and_list_the_missing(self):
         listings = rn.merge_listings([listing("83001697", "Ocean Parkway"), listing("00000418", "Hidden Site")])
-        rows, missing = rn.build_rows(listings, [
+        result = rn.build_rows(listings, [
             feature("83001697", "crstru_py", x=-73.97076519761, y=40.60933441249),
             feature("12345678", "crbldg_pt"),
         ])
+        rows = result.rows
         self.assertEqual([r["nris"] for r in rows], ["83001697"])
         self.assertEqual(rows[0]["restype"], "Structure")
         self.assertEqual(rows[0]["position"], "polygon")
         self.assertEqual((rows[0]["x"], rows[0]["y"]), (-73.9707651976, 40.6093344125))
-        self.assertEqual([m["nris"] for m in missing], ["00000418"])
+        self.assertEqual([m["nris"] for m in result.missing], ["00000418"])
+
+    def test_a_position_outside_the_county_gives_way_to_one_inside(self):
+        listings = rn.merge_listings([listing("100000812", "Bushwick Avenue Central Methodist Episcopal Church")])
+        result = rn.build_rows(listings, [
+            feature("100000812", "crbldg_pt", x=-85.9178989660, counties=[]),
+            feature("100000812", "crbldg_py", x=-73.9178723363, counties=["Kings"]),
+        ])
+        self.assertEqual(result.rows[0]["x"], -73.9178723363)
+        self.assertEqual(result.rows[0]["position"], "polygon")
+
+    def test_positions_outside_the_county_are_left_out_unless_the_file_places_them(self):
+        listings = rn.merge_listings([listing("100000812", "Bushwick Avenue Church"),
+                                      listing("82001199", "Kreischer House", County="New York")])
+        features = [feature("100000812", "crbldg_pt", x=-85.9, counties=[]),
+                    feature("82001199", "crbldg_pt", x=-74.2378, counties=["Richmond"])]
+        result = rn.build_rows(listings, features)
+        self.assertEqual(result.rows, [])
+        self.assertEqual([r["nris"] for r in result.rejected], ["100000812", "82001199"])
+
+        positions = {"82001199": rn.Position("82001199", -74.2377847, 40.5325839, "Richmond", "NYS SHPO"),
+                     "99999999": rn.Position("99999999", 0, 0, "", "no listing")}
+        result = rn.build_rows(listings, features, positions)
+        self.assertEqual([r["nris"] for r in result.rows], ["82001199"])
+        self.assertEqual(result.rows[0]["position"], "manual")
+        self.assertEqual(result.rows[0]["county"], "Richmond")
+        self.assertEqual(result.rows[0]["restype"], "Building")
+        self.assertEqual(result.unused, ["99999999"])
+
+    def test_the_positions_file_reads_and_has_no_duplicates(self):
+        positions = rn.read_positions()
+        self.assertTrue(positions)
+        for position in positions.values():
+            self.assertTrue(-80 < position.x < -71.8 and 40.4 < position.y < 45.1, position)
+            self.assertTrue(position.source, position)
+
+    def test_a_duplicate_row_in_the_positions_file_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "positions.csv"
+            path.write_text("nris,name,x,y,county,source\n1,A,-74,41,,s\n1,A,-74,41,,s\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                rn.read_positions(path)
 
     def test_writes_and_reads_back_a_shapefile(self):
-        rows, _ = rn.build_rows(rn.merge_listings([listing("83001697", "Ocean Parkway")]),
-                                [feature("83001697", "crstru_pt")])
+        rows = rn.build_rows(rn.merge_listings([listing("83001697", "Ocean Parkway")]),
+                             [feature("83001697", "crstru_pt")]).rows
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "out" / "NRHP"
             rn.write_shapefile(path, rows)
@@ -103,12 +145,12 @@ class BuildRowsTest(unittest.TestCase):
         self.assertAlmostEqual(back[0]["x"], -73.9)
 
     def test_summary_counts_added_and_dropped(self):
-        lines = rn.summary([{"nris": "1"}, {"nris": "2"}],
-                           [{"nris": "2", "position": "point", "restype": "Building", "listed": "2026-03-06"},
+        result = rn.Result([{"nris": "2", "position": "point", "restype": "Building", "listed": "2026-03-06"},
                             {"nris": "3", "position": "polygon", "restype": "District", "listed": ""}],
-                           [], "test")
+                           [], [], [], [])
+        lines = rn.summary([{"nris": "1"}, {"nris": "2"}], result, "test")
         self.assertIn("rows: 2 -> 2 (added 1, dropped 1)", lines)
-        self.assertIn("positions: 1 NPS points, 1 inside an NPS polygon", lines)
+        self.assertIn("positions: 1 NPS points, 1 inside an NPS polygon, 0 from national-register-positions.csv", lines)
         self.assertIn("newest listing: 2026-03-06", lines)
 
 
