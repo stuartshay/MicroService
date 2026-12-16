@@ -12,6 +12,8 @@ namespace MicroService.Test.Integration
     {
         public IShapeService<NationalRegisterHistoricPlacesShape> _service;
 
+        private static readonly string[] Positions = ["point", "polygon", "manual"];
+
         private readonly ITestOutputHelper _testOutputHelper;
 
         public NationalRegisterHistoricPlacesTest(ShapeServiceFixture fixture, ITestOutputHelper output)
@@ -65,27 +67,50 @@ namespace MicroService.Test.Integration
             Assert.NotNull(features);
         }
 
-        [InlineData(-73.9687673796, 40.6108841936, "Kings", "90NR01303")]
+        // Ocean Parkway, which the NPS drew as a polygon: its point is inside that polygon
+        [InlineData(-73.9707651976, 40.6093344125, "Kings", "83001697")]
         [Theory(DisplayName = "Get Geospatial Point Lookup - WGS84")]
         [Trait("Category", "Integration")]
-        public void Get_Geospatial_Point_Lookup_Wgs84(double longitude, double latitude, string expectedCounty, string expectedSphinxNumber)
+        public void Get_Geospatial_Point_Lookup_Wgs84(double longitude, double latitude, string expectedCounty, string expectedReferenceNumber)
         {
             var sut = _service.GetFeatureLookup(longitude, latitude, Datum.Wgs84);
 
             Assert.NotNull(sut);
             Assert.Equal(expectedCounty, sut.County);
-            Assert.Equal(expectedSphinxNumber, sut.SphinxNumber);
+            Assert.Equal(expectedReferenceNumber, sut.ReferenceNumber);
             Assert.Equal("Ocean Parkway", sut.ResourceName);
+            Assert.Equal("Structure", sut.ResourceType);
+            Assert.Equal("polygon", sut.Position);
+            Assert.Equal(new DateTime(1983, 9, 8), sut.DateListed);
         }
 
-        [InlineData("90NR01303", "Kings", "Ocean Parkway")]
+        // The NPS has no listing date for 7 of them (2026-09 edition)
+        [Fact(DisplayName = "Every New York State property has a reference number and a position, nearly all a listing date")]
+        public void Every_Feature_Has_Reference_Date_And_Position()
+        {
+            var features = _service.GetFeatureList().ToList();
+
+            Assert.True(features.Count > 6400, $"{features.Count} features");
+            Assert.All(features, f =>
+            {
+                Assert.Matches("^[0-9]{8,9}$", f.ReferenceNumber);
+                Assert.Contains(f.Position, Positions);
+                // Inside New York State: the NPS has some positions far off (longitude -85.9, latitude 13.9)
+                Assert.InRange(f.X, -79.8, -71.8);
+                Assert.InRange(f.Y, 40.45, 45.05);
+            });
+            Assert.Equal(features.Count, features.Select(f => f.ReferenceNumber).Distinct().Count());
+            Assert.True(features.Count(f => f.DateListed == default) < 20, "listing dates missing");
+        }
+
+        [InlineData("83001697", "Kings", "Ocean Parkway")]
         [Theory(DisplayName = "Get Feature Attribute Lookup")]
-        public void Get_Feature_Attribute_Lookup(string sphinxNumber, string county, string expectedResourceName)
+        public void Get_Feature_Attribute_Lookup(string referenceNumber, string county, string expectedResourceName)
         {
             // Arrange
             var attributes = new List<KeyValuePair<string, object>>
             {
-                new("SphinxNumber", sphinxNumber),
+                new("ReferenceNumber", referenceNumber),
                 new("County", county),
             };
 
@@ -97,18 +122,18 @@ namespace MicroService.Test.Integration
             Assert.NotNull(sut);
             Assert.Equal(expectedResourceName, value?.ResourceName);
             Assert.Equal(county, value?.County);
-            Assert.Equal(sphinxNumber, value?.SphinxNumber);
+            Assert.Equal(referenceNumber, value?.ReferenceNumber);
             Assert.NotNull(value!.Geometry);
         }
 
-        [InlineData("90NR01303", "Kings", "Ocean Parkway")]
+        [InlineData("83001697", "Kings", "Ocean Parkway")]
         [Theory(DisplayName = "GetFeatureCollection returns expected feature collection")]
-        public void GetFeatureCollection_ValidInput_ReturnsExpectedFeature(string sphinxNumber, string county, string expectedResourceName)
+        public void GetFeatureCollection_ValidInput_ReturnsExpectedFeature(string referenceNumber, string county, string expectedResourceName)
         {
             // Arrange
             var attributes = new List<KeyValuePair<string, object>>
             {
-                new("SphinxNumber", sphinxNumber),
+                new("ReferenceNumber", referenceNumber),
                 new("County", county),
             };
 
@@ -124,7 +149,20 @@ namespace MicroService.Test.Integration
 
             Assert.Equal(expectedResourceName, result.Attributes["ResourceName"]);
             Assert.Equal(county, result.Attributes["County"]);
-            Assert.Equal(sphinxNumber, result.Attributes["SphinxNumber"]);
+            Assert.Equal(referenceNumber, result.Attributes["ReferenceNumber"]);
+            Assert.Equal("green", result.Attributes["ShapeColor"]);
+        }
+
+        // The NPS point is at longitude -85.9; scripts/national-register-positions.csv places it
+        [Fact(DisplayName = "A property whose NPS point is wrong takes its corrected position")]
+        public void Corrected_Position()
+        {
+            var sut = _service.GetFeatureLookup(-73.9178723, 40.6897526, Datum.Wgs84);
+
+            Assert.NotNull(sut);
+            Assert.Equal("100000812", sut.ReferenceNumber);
+            Assert.Equal("manual", sut.Position);
+            Assert.Equal("Kings", sut.County);
         }
 
         [InlineData(1006187, 732036)]

@@ -270,24 +270,38 @@ namespace MicroService.Test.Mappings
                 System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
                 var feature = CreateFeature(new Dictionary<string, object?>
                 {
-                    { "resource_n", "Ocean Parkway" },
+                    { "nris", "83001697" },
+                    { "name", "Ocean Parkway" },
+                    { "status", "Listed" },
+                    { "listed", "1983-09-08" },
+                    { "nhl", "" },
+                    { "restype", "Structure" },
+                    { "address", "From Church Ave. to Seabreeze Ave." },
+                    { "city", "New York" },
                     { "county", "Kings" },
-                    { "date_natio", "1983-09-08" },
-                    { "time_natio", "00:00:00.000" },
-                    { "sphinx_num", "90NR01303" },
-                    { "x", "-73.9687673796" },
-                    { "y", "40.6108841936" },
+                    { "mps", "" },
+                    { "link", "https://catalog.archives.gov/id/75318461" },
+                    { "position", "polygon" },
+                    { "x", -73.9707651976d },
+                    { "y", 40.6093344125d },
                 });
 
                 var result = NationalRegisterHistoricPlacesShapeProfile.Map(feature);
 
+                Assert.Equal("83001697", result.ReferenceNumber);
                 Assert.Equal("Ocean Parkway", result.ResourceName);
+                Assert.Equal("Listed", result.Status);
+                Assert.Equal(new DateTime(1983, 9, 8), result.DateListed);
+                Assert.Equal(string.Empty, result.NationalHistoricLandmarkDate);
+                Assert.Equal("Structure", result.ResourceType);
+                Assert.Equal("From Church Ave. to Seabreeze Ave.", result.Address);
+                Assert.Equal("New York", result.City);
                 Assert.Equal("Kings", result.County);
-                Assert.Equal(new DateTime(1983, 9, 8), result.DateDesignated);
-                Assert.Equal("00:00:00.000", result.TimeDesignated);
-                Assert.Equal("90NR01303", result.SphinxNumber);
-                Assert.Equal(-73.9687673796d, result.X);
-                Assert.Equal(40.6108841936d, result.Y);
+                Assert.Equal(string.Empty, result.MultiplePropertyListing);
+                Assert.Equal("https://catalog.archives.gov/id/75318461", result.Link);
+                Assert.Equal("polygon", result.Position);
+                Assert.Equal(-73.9707651976d, result.X);
+                Assert.Equal(40.6093344125d, result.Y);
                 Assert.Same(DefaultGeometry, result.Geometry);
                 Assert.NotNull(result.BoundingBox);
                 Assert.Null(result.Feature);
@@ -299,30 +313,37 @@ namespace MicroService.Test.Mappings
         }
 
         [Theory]
-        [InlineData("\u0000\u0000\u0000")]
+        [InlineData("")]
         [InlineData(null)]
-        public void NationalRegisterHistoricPlacesShapeProfile_HandlesNullDateAndEmptyOrNulPaddedTime(string? timeValue)
+        [InlineData("9/8/1983")]
+        public void NationalRegisterHistoricPlacesShapeProfile_LeavesAMissingOrNonIsoListingDateUnset(string? listed)
         {
             var feature = CreateFeature(new Dictionary<string, object?>
             {
-                { "resource_n", "Gowanus Canal Historic District" },
+                { "nris", "100001801" },
+                { "name", "Lefferts Manor Historic District (Boundary Increase)" },
+                { "status", "Listed" },
+                { "listed", listed },
+                { "nhl", null },
+                { "restype", "District" },
+                { "address", null },
+                { "city", "Brooklyn" },
                 { "county", "Kings" },
-                { "date_natio", null },
-                { "time_natio", timeValue },
-                { "sphinx_num", "12NR06417" },
-                { "x", "-73.989" },
-                { "y", "40.677" },
+                { "mps", null },
+                { "link", null },
+                { "position", "point" },
+                { "x", "-73.955" },
+                { "y", "40.661" },
             });
 
             var result = NationalRegisterHistoricPlacesShapeProfile.Map(feature);
 
-            Assert.Equal("Gowanus Canal Historic District", result.ResourceName);
-            Assert.Equal("Kings", result.County);
-            Assert.Equal(default, result.DateDesignated);
-            Assert.Equal(string.Empty, result.TimeDesignated);
-            Assert.Equal("12NR06417", result.SphinxNumber);
-            Assert.Equal(-73.989d, result.X);
-            Assert.Equal(40.677d, result.Y);
+            Assert.Equal("100001801", result.ReferenceNumber);
+            Assert.Equal(default, result.DateListed);
+            Assert.Equal(string.Empty, result.NationalHistoricLandmarkDate);
+            Assert.Equal(string.Empty, result.Address);
+            Assert.Equal(-73.955d, result.X);
+            Assert.Equal(40.661d, result.Y);
             Assert.Throws<ArgumentNullException>(() => NationalRegisterHistoricPlacesShapeProfile.Map(null!));
         }
 
