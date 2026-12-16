@@ -165,6 +165,30 @@ namespace MicroService.Test.Integration
             Assert.Equal("Kings", sut.County);
         }
 
+        // The NPS point is in Manhattan, 9.6 km from the Bronx address; the CSV takes the Navigator pin
+        [Fact(DisplayName = "A Bronx property whose NPS point is in another borough takes its corrected position")]
+        public void Corrected_Position_Other_Borough()
+        {
+            var sut = _service.GetFeatureLookup(-73.9275, 40.8185, Datum.Wgs84);
+
+            Assert.NotNull(sut);
+            Assert.Equal("80002590", sut.ReferenceNumber);
+            Assert.Equal("manual", sut.Position);
+            Assert.Equal("Bronx", sut.County);
+        }
+
+        // NPS publishes no geometry for this listing; the CSV places it at 201 Varick Street
+        [Fact(DisplayName = "A listing with no NPS geometry is placed from the positions file")]
+        public void Listing_Without_Nps_Geometry()
+        {
+            var sut = _service.GetFeatureLookup(-74.006272, 40.728331, Datum.Wgs84);
+
+            Assert.NotNull(sut);
+            Assert.Equal("100000496", sut.ReferenceNumber);
+            Assert.Equal("manual", sut.Position);
+            Assert.Equal("New York", sut.County);
+        }
+
         [InlineData(1006187, 732036)]
         [Theory(DisplayName = "Get Geospatial Point Lookup Not Found")]
         public void Get_Geospatial_Point_Lookup_Not_Found(double x, double y)
