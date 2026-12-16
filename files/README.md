@@ -23,7 +23,7 @@ in the refresh plan's inventory on 2026-11-01.
 | `HistoricDistricts` | `Historic_Districts/WGS84/Historic_Districts` | WGS84 | `skyk-mpzq` (map view `xbvj-gfnw`), refreshed 2026-11-22: 141 from the city and 18 kept |
 | `IndividualLandmarkSite` | `Individual_Landmark_Sites/Individual_Landmark_Sites` | WGS84 | `buis-pvji` (map view `ts56-fkf5`), refreshed 2026-12-12: 1,545 from the city and 1 kept (LP-00317A) |
 | `IndividualLandmarkHistoricDistricts` | `LPC_Individual_Landmark_and_Historic_Building_Database/…_20231209` | WGS84 | `gpmc-yuvp` |
-| `NationalRegisterHistoricPlaces` | `National_Register_ Historic_Places/WGS84/HRHP` | WGS84 | Not on NYC Open Data; origin unknown |
+| `NationalRegisterHistoricPlaces` | `National_Register_Historic_Places/NRHP` | WGS84 | NPS National Register geospatial dataset ([IRMA 2319397](https://irma.nps.gov/DataStore/Reference/Profile/2319397), 2026-09-18 edition), refreshed 2026-12-16 with `scripts/refresh-national-register.py`: 6,492 New York State properties, one point each, keyed by NRIS reference number |
 | `Neighborhoods` | `Neighborhoods/nynta` | NAD83 | 2010 Neighborhood Tabulation Areas, retired |
 | `NeighborhoodTabulationAreas` | `Neighborhood_Tabulation_Areas/WGS84/nynta2020` | WGS84 | `9nt8-h7nd`, 262 areas, refreshed 2026-12-06 (data updated 2026-11-02); replaces DCP's 2021 State Plane release |
 | `NypdPolicePrecincts` | `NYPD_Police_Precincts/nypp` | NAD83 | `y76i-bdw7` |

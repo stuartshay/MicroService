@@ -73,6 +73,8 @@ test: test-data
 	else echo "Skipped scripts/test_refresh_shapes.py: pip install pyshp==3.1.14 pyproj==3.8.0"; fi
 	@if python3 -c "import shapefile" 2>/dev/null; then python3 scripts/test_fetch_cemetery_sections.py; \
 	else echo "Skipped scripts/test_fetch_cemetery_sections.py: pip install pyshp==3.1.14"; fi
+	@if python3 -c "import shapefile" 2>/dev/null; then python3 scripts/test_refresh_national_register.py; \
+	else echo "Skipped scripts/test_refresh_national_register.py: pip install pyshp==3.1.14"; fi
 	$(DOTNET) test --project $(TEST_PROJECT) --configuration $(CONFIGURATION)
 
 # A .dbf over GitHub's 100 MB limit is committed as <name>.dbf.zip and git-ignored
