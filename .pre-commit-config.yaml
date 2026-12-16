@@ -53,6 +53,8 @@ repos:
     rev: v2.4.3
     hooks:
       - id: codespell
+        # New Dorp is a Staten Island place name in the National Register positions
+        args: [--ignore-words-list, dorp]
         exclude: ^(files/|cspell\.json)
 
   - repo: https://github.com/streetsidesoftware/cspell-cli
