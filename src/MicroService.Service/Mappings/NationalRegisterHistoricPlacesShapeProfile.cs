@@ -18,13 +18,20 @@ namespace MicroService.Service.Mappings
 
             return new NationalRegisterHistoricPlacesShape
             {
-                ResourceName = GetString(src, "resource_n"),
-                County = GetString(src, "county"),
-                DateDesignated = DateTime.TryParse(GetString(src, "date_natio"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateDesignated)
-                    ? dateDesignated
+                ReferenceNumber = GetString(src, "nris"),
+                ResourceName = GetString(src, "name"),
+                Status = GetString(src, "status"),
+                DateListed = DateTime.TryParseExact(GetString(src, "listed"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateListed)
+                    ? dateListed
                     : default,
-                TimeDesignated = GetSanitizedString(src, "time_natio") ?? string.Empty,
-                SphinxNumber = GetString(src, "sphinx_num"),
+                NationalHistoricLandmarkDate = GetString(src, "nhl"),
+                ResourceType = GetString(src, "restype"),
+                Address = GetString(src, "address"),
+                City = GetString(src, "city"),
+                County = GetString(src, "county"),
+                MultiplePropertyListing = GetString(src, "mps"),
+                Link = GetString(src, "link"),
+                Position = GetString(src, "position"),
                 X = ParseDouble(src, "x"),
                 Y = ParseDouble(src, "y"),
                 BoundingBox = MapBoundingBox(src.BoundingBox),
