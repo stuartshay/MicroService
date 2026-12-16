@@ -286,8 +286,8 @@ def summary(current: list[dict], result: Result, source: str) -> list[str]:
     lines = [
         f"source: {source}",
         f"rows: {len(current)} -> {len(rows)} (added {len(added)}, dropped {len(dropped)})",
-        f"positions: {positions['point']} NPS points, {positions['polygon']} inside an NPS polygon, "
-        f"{positions['manual']} from {POSITIONS.name}",
+        (f"positions: {positions['point']} NPS points, {positions['polygon']} inside an NPS polygon, "
+         f"{positions['manual']} from {POSITIONS.name}"),
         "types: " + ", ".join(f"{name} {count}" for name, count in sorted(types.items())),
         f"newest listing: {newest}",
         f"from {POSITIONS.name}: {len(result.placed)}",
@@ -334,7 +334,7 @@ def read_geodatabase(gdb: str, counties, property_ids: set[str]) -> list[Feature
     """The points and polygons of the given properties, each with the counties it is in or near."""
     from shapely import wkb
 
-    names, shapes, index = counties
+    names, _, index = counties
     features = []
     for layer in LAYERS:
         records, geoms = read_table(gdb, layer, FEATURE_FIELDS, geometry=True)
@@ -426,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         main_rows, _ = read_table(gdb, MAIN_TABLE, MAIN_FIELDS, geometry=False)
         listings = merge_listings(main_rows)
         counties = read_counties(county_file)
-        unknown = sorted({l["county"] for l in listings.values()} - set(counties[0]))
+        unknown = sorted({listing["county"] for listing in listings.values()} - set(counties[0]))
         if unknown:
             raise SystemExit("counties not in the Census file: " + ", ".join(unknown))
         features = read_geodatabase(gdb, counties, set(listings))
