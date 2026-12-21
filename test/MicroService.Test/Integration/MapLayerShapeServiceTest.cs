@@ -29,6 +29,7 @@ namespace MicroService.Test.Integration
             Assert.Equal(216, Service<LibrariesService>().GetFeatures().Count);
             Assert.Equal(230, Service<PostOfficesService>().GetFeatures().Count);
             Assert.Equal(4532, Service<BikeRoutesService>().GetFeatures().Count);
+            Assert.Equal(933, Service<ParkZonesService>().GetFeatures().Count);
         }
 
         [Fact(DisplayName = "Map layers - Green-Wood's 227 sections load, and a lot's position finds its section")]
@@ -161,6 +162,24 @@ namespace MicroService.Test.Integration
             Assert.Equal(1990, feature.Attributes["Installed"]);
             Assert.Equal("green", feature.Attributes["ShapeColor"]);
             Assert.Equal("MultiLineString", feature.Geometry.GeometryType);
+        }
+
+        [Fact(DisplayName = "Map layers - a park zone is found by a point inside it, and by its id with its fields and color")]
+        public void ParkZones_FoundByPointAndAttribute()
+        {
+            var service = Service<ParkZonesService>();
+
+            // The middle of the Sheep Meadow, in Central Park
+            var meadow = service.GetFeatureLookup(-73.9750, 40.7718, Datum.Wgs84);
+            Assert.Equal("M010-ZN10&11", meadow?.Zone);
+            Assert.Equal("Central Park-Sheep Meadow", meadow?.Name);
+            Assert.Equal("M010", meadow?.PropertyNumber);
+
+            var feature = Assert.Single(service.GetFeatureCollection([new("zone", "M010-ZN34")]));
+            Assert.Equal("Central Park-Reservoir (Northwest)", feature.Attributes["Name"]);
+            Assert.Equal(28.26, feature.Attributes["Acres"]);
+            Assert.Equal("M-13", feature.Attributes["District"]);
+            Assert.Equal("yellow", feature.Attributes["ShapeColor"]);
         }
     }
 }

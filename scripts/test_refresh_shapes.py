@@ -315,6 +315,51 @@ class BikeRoutesTest(unittest.TestCase):
         self.assertEqual(rs.sort_rows(shape, result).keys("street"), ["HUDSON RIVER GREENWAY", "RIVERSIDE DR"])
 
 
+class ParkZonesTest(unittest.TestCase):
+    """NYC Parks' zones (4j29-i5ry): today's zones, with readable fields, sorted by park and zone."""
+
+    export_fields = [["acres", "N", 33, 31], ["borough", "C", 254, 0], ["department", "C", 254, 0],
+                     ["descriptio", "C", 254, 0], ["gispropnum", "C", 254, 0], ["location", "C", 254, 0],
+                     ["omppropid", "C", 254, 0], ["propname", "C", 254, 0], ["retired", "L", 1, 0]]
+
+    def export(self):
+        return layer(self.export_fields, [
+            [28.25502865, "M", "M-13", "Central Park-Reservoir (Northwest)", "M010",
+             "West Drive To 92 St, Reservoir, East Drive, 97 St Transverse", "M010-ZN34", "Central Park", False],
+            [12.5, "B", "B-07", "Prospect Park-Long Meadow", "B073", "Long Meadow", "B073-ZN05", "Prospect Park", False],
+            [3.0, "M", "M-13", "Central Park-Old Zone", "M010", "", "M010-ZN99", "Central Park", True],
+            [0.81784579, "M", "M-13", "Central Park-Columbus Circle", "M010",
+             "Broadway, 8th Ave, Central Park South", "M010-01", "Central Park", False],
+        ], shape_type=5)
+
+    def test_is_the_parks_dataset(self):
+        shape = rs.SHAPES["ParkZones"]
+        self.assertEqual(shape.dataset, "4j29-i5ry")
+        self.assertEqual(shape.target, "Park_Zones/WGS84/Park_Zones")
+        self.assertIsNone(shape.source_crs)
+
+    def test_leaves_out_retired_zones_with_readable_fields_sorted_by_park_and_zone(self):
+        shape = rs.SHAPES["ParkZones"]
+        result, notes = shape.reconcile(rs.convert(shape, self.export()))
+        result = rs.sort_rows(shape, result)
+        self.assertEqual([f[0] for f in result.fields], [
+            "zone", "name", "park", "gispropnum", "location", "acres", "borough", "district"])
+        self.assertEqual(result.records, [
+            ["B073-ZN05", "Prospect Park-Long Meadow", "Prospect Park", "B073", "Long Meadow", 12.5, "B", "B-07"],
+            ["M010-01", "Central Park-Columbus Circle", "Central Park", "M010",
+             "Broadway, 8th Ave, Central Park South", 0.82, "M", "M-13"],
+            ["M010-ZN34", "Central Park-Reservoir (Northwest)", "Central Park", "M010",
+             "West Drive To 92 St, Reservoir, East Drive, 97 St Transverse", 28.26, "M", "M-13"],
+        ])
+        self.assertEqual(notes, ["left out 1 retired zones"])
+
+    def test_refuses_an_export_without_the_zone_id(self):
+        shape = rs.SHAPES["ParkZones"]
+        export = layer([f for f in self.export_fields if f[0] != "omppropid"], [])
+        with self.assertRaises(RuntimeError):
+            rs.convert(shape, export)
+
+
 class WriteTest(unittest.TestCase):
     def test_text_fields_are_as_wide_as_their_longest_value(self):
         specs = rs.compact([["name", "C", 254, 0], ["n", "N", 10, 0]], [["Café", 1], ["ab", 2]])

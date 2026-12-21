@@ -128,5 +128,12 @@ namespace MicroService.Service.Models.Enum
         [Shape("Bike_Routes/WGS84", "Bike_Routes", Datum.Wgs84)]
         [ShapeStyle(Color.Green)]
         BikeRoutes,
+
+        // NYC Parks' zones (NYC Open Data 4j29-i5ry): the sections a larger park is inspected in,
+        // and a few sitting areas, written by scripts/refresh-shapes.py
+        [Description("Park Zones")]
+        [Shape("Park_Zones/WGS84", "Park_Zones", Datum.Wgs84)]
+        [ShapeStyle(Color.Yellow)]
+        ParkZones,
     }
 }
