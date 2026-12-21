@@ -121,6 +121,23 @@ namespace MicroService.Test.Integration
             Assert.InRange(drawn, 1, stored - 1);
         }
 
+        [Fact(DisplayName = "Layers - park zones come back as polygons named for their park, with the zone, park and acres")]
+        public void ParkZones_InABox()
+        {
+            // The Long Meadow in Prospect Park
+            using var document = Features("ParkZones", new LayerBox(-73.9720, 40.6660, -73.9700, 40.6680));
+
+            var features = document.RootElement.GetProperty("features").EnumerateArray().ToList();
+            Assert.NotEmpty(features);
+            Assert.All(features, f => Assert.Contains(f.GetProperty("geometry").GetProperty("type").GetString(), PolygonTypes));
+            var details = features[0].GetProperty("properties").GetProperty("details");
+            Assert.Equal("Prospect Park", details.GetProperty("Park").GetString());
+            Assert.StartsWith("B073-", details.GetProperty("Zone").GetString());
+            Assert.StartsWith("Prospect Park-", features[0].GetProperty("properties").GetProperty("title").GetString());
+        }
+
+        private static readonly string[] PolygonTypes = ["Polygon", "MultiPolygon"];
+
         private static readonly string[] LineTypes = ["LineString", "MultiLineString"];
 
         private static int Points(JsonElement geometry) => geometry.GetProperty("type").GetString() == "LineString"

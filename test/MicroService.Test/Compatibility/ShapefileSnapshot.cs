@@ -86,6 +86,7 @@ namespace MicroService.Test.Compatibility
             ShapeProperties.PostOffices => PostOfficeShapeProfile.Map(feature),
             ShapeProperties.CemeterySections => CemeterySectionShapeProfile.Map(feature),
             ShapeProperties.BikeRoutes => BikeRouteShapeProfile.Map(feature),
+            ShapeProperties.ParkZones => ParkZoneShapeProfile.Map(feature),
             _ => throw new ArgumentOutOfRangeException(nameof(dataset), dataset, null)
         };
     }
