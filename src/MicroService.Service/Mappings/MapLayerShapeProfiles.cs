@@ -156,4 +156,29 @@ namespace MicroService.Service.Mappings
             };
         }
     }
+
+    public class ParkZoneShapeProfile : ShapeProfile<ParkZoneShape>
+    {
+        protected ParkZoneShapeProfile()
+        {
+        }
+
+        public static ParkZoneShape Map(Feature src)
+        {
+            ArgumentNullException.ThrowIfNull(src);
+            return new ParkZoneShape
+            {
+                Zone = GetString(src, "zone"),
+                Name = GetString(src, "name"),
+                Park = GetString(src, "park"),
+                PropertyNumber = GetString(src, "gispropnum"),
+                Location = GetString(src, "location"),
+                Acres = GetDouble(src, "acres"),
+                Borough = GetString(src, "borough"),
+                District = GetString(src, "district"),
+                BoundingBox = MapBoundingBox(src.BoundingBox),
+                Geometry = src.Geometry,
+            };
+        }
+    }
 }

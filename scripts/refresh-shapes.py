@@ -273,6 +273,18 @@ LANDMARK_DATES = (
     Field("shape_leng", "N", 33, 31, "shape_leng", number),
 )
 
+def park_zones(layer: Layer) -> tuple[Layer, list[str]]:
+    """NYC Parks' zones (4j29-i5ry) that are in use: the retired ones are left out (the export
+    has none today, and a map of the park shows today's zones), and the retired flag with them.
+    """
+    retired = layer.names.index("retired")
+    kept = [(shp, r[:retired] + r[retired + 1:]) for shp, r in zip(layer.shapes, layer.records) if not r[retired]]
+    left_out = len(layer.records) - len(kept)
+    fields = [f for i, f in enumerate(layer.fields) if i != retired]
+    notes = [f"left out {left_out} retired zones"] if left_out else []
+    return Layer(fields, [s for s, _ in kept], [r for _, r in kept], layer.shape_type, layer.prj), notes
+
+
 def landmark_sites(layer: Layer) -> tuple[Layer, list[str]]:
     """LPC's individual landmark sites (buis-pvji) as the file has always had them.
 
@@ -397,6 +409,28 @@ SHAPES: dict[str, Shape] = {
         key="street",
         order=("boro", "street", "fromstreet", "tostreet", "lanes", "direction", "installed", "class", "greenway"),
         reconcile=bike_routes,
+    ),
+    # NYC Parks' zones (4j29-i5ry): the sections each larger park (generally over 20 acres) is
+    # inspected in, and a few sitting areas; the retired ones are left out (park_zones). A
+    # zone's name is its description, the park first ("Central Park-Reservoir (Northwest)").
+    # The export is lon/lat; the rows are sorted by park and zone.
+    "ParkZones": Shape(
+        dataset="4j29-i5ry",
+        target="Park_Zones/WGS84/Park_Zones",
+        fields=(
+            Field("zone", "C", 254, 0, "omppropid", text),
+            Field("name", "C", 254, 0, "descriptio", text),
+            Field("park", "C", 254, 0, "propname", text),
+            Field("gispropnum", "C", 254, 0, "gispropnum", text),
+            Field("location", "C", 254, 0, "location", text),
+            Field("acres", "N", 10, 2, "acres", lambda v: round(v, 2) if v is not None else None),
+            Field("borough", "C", 254, 0, "borough", text),
+            Field("district", "C", 254, 0, "department", text),
+            Field("retired", "L", 1, 0, "retired"),
+        ),
+        key="zone",
+        order=("gispropnum", "zone"),
+        reconcile=park_zones,
     ),
     # MTA Subway Entrances and Exits: 2024 (data.ny.gov i9wp-a4ja), one point per entrance or
     # exit, served by FeatureService (Subway) and /api/v1/Subway/entrances. The export's field

@@ -77,6 +77,9 @@ namespace MicroService.Service.Services.Layers
                 "NYC Open Data mzxg-pwib", "2026-07-24", "street",
                 [new("Lane", "lanes"), new("Route", "kind"), new("From", "fromstreet"), new("To", "tostreet"),
                  new("Direction", "direction"), new("Greenway", "greenway"), new("Installed", "installed")]),
+            new(ShapeProperties.ParkZones, "Park Zones", Polygon, "#CA8A04",
+                "NYC Open Data 4j29-i5ry", "2026-12-02", "name",
+                [new("Zone", "zone"), new("Park", "park"), new("Location", "location"), new("Acres", "acres")]),
         ];
 
         private static readonly Dictionary<string, LayerDefinition> ByKey =

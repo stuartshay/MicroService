@@ -1,6 +1,6 @@
 # Data Files
 
-<!-- cspell:ignore mzxg pwib mctv Greenstreets rvih nhyn mk9u qu7i feuq bdha 6eqy qeta 4kqg vzj6 pcjy p4pf fyc4 gpxw bq7a yqww f9f3 irgq gpmc yuvp gthc hcne buis pvji fkf5 skyk mpzq xbvj gfnw qexa qpj6 gi7d 8gt5 5crt au7u i6mn amj2 5rqd h5ci phvi damg enfh gkve y6ja fw4f 35j5 n34v i9wp a4ja 9nt8 h7nd y76i bdw7 nybb nycd dsny nynta nypp -->
+<!-- cspell:ignore 4j29 i5ry mzxg pwib mctv Greenstreets rvih nhyn mk9u qu7i feuq bdha 6eqy qeta 4kqg vzj6 pcjy p4pf fyc4 gpxw bq7a yqww f9f3 irgq gpmc yuvp gthc hcne buis pvji fkf5 skyk mpzq xbvj gfnw qexa qpj6 gi7d 8gt5 5crt au7u i6mn amj2 5rqd h5ci phvi damg enfh gkve y6ja fw4f 35j5 n34v i9wp a4ja 9nt8 h7nd y76i bdw7 nybb nycd dsny nynta nypp -->
 
 The datasets the API serves, versioned with the code. `files/` is the source of
 truth: merging a change here publishes it to the `files-shapes` bucket before the
@@ -40,6 +40,7 @@ in the refresh plan's inventory on 2026-11-01.
 | `PostOffices` | `Post_Offices/WGS84/Post_Offices` | WGS84 | `bdha-6eqy` (map view `gpxw-bq7a`), 230, data last updated 2014, added 2026-11-22 |
 | `CemeterySections` | `Cemetery_Sections/WGS84/Cemetery_Sections` | WGS84 | Green-Wood Cemetery's own section outlines (Alliance for Public Gardens GIS, Green-Wood Cemetery), 227 sections, snapshot 2026-12-03 by `scripts/fetch-cemetery-sections.py` |
 | `BikeRoutes` | `Bike_Routes/WGS84/Bike_Routes` | WGS84 | NYC DOT bike routes `mzxg-pwib` (map view `9e2b-mctv`), 4,532 routes joining 24,451 current segments (data updated 2026-07-24), added 2026-12-08 |
+| `ParkZones` | `Park_Zones/WGS84/Park_Zones` | WGS84 | NYC Parks zones `4j29-i5ry`, 933 zones and sitting areas of the larger parks (data updated 2026-12-02), added 2026-12-21 |
 
 `scripts/refresh-shapes.py` refreshes the borough, Individual Landmark Sites, Historic Districts, Scenic Landmarks,
 the 2020 NTAs (`NeighborhoodTabulationAreas`, with the field names of DCP's release:
@@ -66,6 +67,13 @@ in words: Path or protected lane, Bike lane, Shared route, Link), `lanes` (the l
 its sides, each once: `Protected`, `Conventional / Shared`), `direction` (One-way or Two-way),
 `installed` (the year), `greenway` (the greenway system, such as Manhattan Waterfront), `boro`
 and `segments` (how many it joins); the rows are sorted by borough and street.
+
+It also writes `ParkZones`, the zones NYC Parks inspects its larger parks (generally over 20
+acres) in, and a few sitting areas, leaving out any retired zone. Each zone has `zone` (its
+id, `M010-ZN34`), `name` (its description, the park first: `Central Park-Reservoir
+(Northwest)`), `park`, `gispropnum` (the park's property number, `M010`; eight zones have
+none), `location` (its bounds in words), `acres` (2 decimals), `borough` (B, M, Q, R or X)
+and `district` (the Parks district, `M-13`); the rows are sorted by park and zone.
 
 `scripts/fetch-cemetery-sections.py` writes `CemeterySections` from Green-Wood's ArcGIS
 server (`Hosted/Grave_Lot_Sections`), sorted by section, with `section` (35, 197A, N, ARBOR),
