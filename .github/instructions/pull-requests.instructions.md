@@ -80,3 +80,10 @@ the following are true:
 The final merge remains an explicit user or maintainer decision. Agents must
 report the evidence and ask for confirmation before performing that irreversible
 action unless the user has already explicitly authorized the merge.
+
+## Dependency updates
+
+Exception to the merge rules, approved by the owner on 2027-01-01: Renovate merges its own
+dependency pull request when every check passes, without waiting for a review, and the daily
+dependency check may finish a stuck one. This covers dependency updates only. Every other merge
+still follows the rules in this file.
