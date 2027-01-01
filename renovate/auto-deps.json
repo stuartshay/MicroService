@@ -1,0 +1,45 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Hands-off dependency updates for the whole stack: one grouped pull request per repository each week, merged by Renovate once every check passes. Major versions wait for a planned upgrade.",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "mode": "full",
+  "timezone": "America/New_York",
+  "schedule": ["* 0-5 * * 1"],
+  "dependencyDashboard": { "enabled": false },
+  "prConcurrentLimit": 3,
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "internalChecksFilter": "strict",
+  "platformAutomerge": false,
+  "automergeType": "pr",
+  "automergeStrategy": "squash",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "automerge": true,
+    "labels": ["security"]
+  },
+  "packageRules": [
+    {
+      "description": "Everything except major versions: one pull request a week, merged when every check passes",
+      "matchPackageNames": ["*"],
+      "matchUpdateTypes": ["minor", "patch", "pin", "pinDigest", "digest"],
+      "groupName": "weekly dependency updates",
+      "groupSlug": "weekly",
+      "automerge": true
+    },
+    {
+      "description": "Major versions are planned upgrades; the monthly check lists them",
+      "matchPackageNames": ["*"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "Playwright: the package, the browser image, scripts and screenshots move together, so it gets its own pull request that is finished before it merges",
+      "matchPackageNames": ["@playwright/test", "playwright", "mcr.microsoft.com/playwright"],
+      "groupName": "Playwright",
+      "groupSlug": "playwright",
+      "automerge": false
+    }
+  ]
+}
