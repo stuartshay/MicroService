@@ -120,6 +120,7 @@ void AddServices()
         client.DefaultRequestHeaders.UserAgent.ParseAdd("navigator-microservice/1.0");
     });
     services.AddScoped<StreetLineService>();
+    services.AddScoped<StreetFrontService>();
 
     // Subway services, lines, nearby stations, entrances and outlines (api/v1/Subway)
     services.AddSingleton<SubwayLineCache>();

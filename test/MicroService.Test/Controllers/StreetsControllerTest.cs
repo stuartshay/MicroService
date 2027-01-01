@@ -16,6 +16,13 @@ namespace MicroService.Test.Controllers
     [Trait("Category", "Integration")]
     public class StreetsControllerTest : IClassFixture<StreetsControllerTest.ApiFactory>
     {
+        // 7 m along the made-up avenue, 30 m deep
+        private static readonly string Lot = JsonSerializer.Serialize(new
+        {
+            type = "Polygon",
+            coordinates = new[] { new[] { FakeCenterline.At(15, 1100), FakeCenterline.At(45, 1100), FakeCenterline.At(45, 1107), FakeCenterline.At(15, 1107), FakeCenterline.At(15, 1100) } },
+        });
+
         private readonly ApiFactory _factory;
 
         public StreetsControllerTest(ApiFactory factory)
@@ -113,6 +120,52 @@ namespace MicroService.Test.Controllers
             Assert.True(document.RootElement.GetProperty("errors").TryGetProperty(field, out _), $"No error for {field}");
         }
 
+        [Fact(DisplayName = "Streets API - fronts are a shape's street sides, each with its street, line and viewing point")]
+        public async Task Fronts()
+        {
+            using var response = await PostAsync(_factory, Lot);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = await ReadJsonAsync(response);
+            var front = Assert.Single(document.RootElement.GetProperty("fronts").EnumerateArray());
+            Assert.Equal("Fifth Avenue", front.GetProperty("street").GetString());
+            Assert.Equal(7, front.GetProperty("metres").GetDouble());
+            Assert.Equal(2, front.GetProperty("line").GetArrayLength());
+            Assert.Equal(["lat", "lon"], front.GetProperty("point").EnumerateObject().Select(p => p.Name));
+            Assert.Equal(0, document.RootElement.GetProperty("corners").GetArrayLength());
+        }
+
+        [Theory(DisplayName = "Streets API - a shape that isn't a building's in the city is 400")]
+        [InlineData("5", "GeoJSON")]
+        [InlineData("{}", "GeoJSON")]
+        [InlineData("{\"type\":\"Polygon\"}", "GeoJSON")]
+        [InlineData("{\"type\":\"Polygon\",\"coordinates\":[]}", "GeoJSON")]
+        [InlineData("{\"type\":\"Polygon\",\"coordinates\":\"x\"}", "GeoJSON")]
+        [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[-73.98,40.75],[-73.9801,40.75],[-73.98,40.7501]]]}", "GeoJSON")]
+        [InlineData("{\"type\":\"Point\",\"coordinates\":[-73.98,40.75]}", "GeoJSON")]
+        [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[null,null],[-73.9801,40.75],[-73.98,40.7501],[null,null]]]}", "GeoJSON")]
+        [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[-73.98],[-73.9801],[-73.9802],[-73.98]]]}", "GeoJSON")]
+        [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[40.75,-73.98],[40.7501,-73.98],[40.7501,-73.9801],[40.75,-73.98]]]}", "New York City")]
+        [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[-73.98,40.75],[-73.96,40.75],[-73.96,40.751],[-73.98,40.75]]]}", "1000 metres")]
+        public async Task Fronts_BadRequest(string body, string message)
+        {
+            using var response = await PostAsync(_factory, body);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            using var document = await ReadJsonAsync(response);
+            Assert.Contains(message, document.RootElement.GetProperty("errors").GetProperty("shape")[0].GetString(), StringComparison.Ordinal);
+        }
+
+        [Theory(DisplayName = "Streets API - a body that isn't JSON is 400")]
+        [InlineData("")]
+        [InlineData("{")]
+        public async Task Fronts_NotJson(string body)
+        {
+            using var response = await PostAsync(_factory, body);
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
         [Fact(DisplayName = "Streets API - 502 when NYC Open Data does not answer")]
         public async Task CenterlineDown()
         {
@@ -121,9 +174,11 @@ namespace MicroService.Test.Controllers
 
             using var lines = await GetAsync(factory, "/api/v1/Streets/lines?names=5 AVE&borough=MN");
             using var search = await GetAsync(factory, "/api/v1/Streets/search?q=5 AVE");
+            using var fronts = await PostAsync(factory, Lot);
 
             Assert.Equal(HttpStatusCode.BadGateway, lines.StatusCode);
             Assert.Equal(HttpStatusCode.BadGateway, search.StatusCode);
+            Assert.Equal(HttpStatusCode.BadGateway, fronts.StatusCode);
             Assert.Null(lines.Headers.CacheControl);
         }
 
@@ -135,15 +190,24 @@ namespace MicroService.Test.Controllers
 
             using var lines = await GetAsync(factory, "/api/v1/Streets/lines?names=5 AVE&borough=MN");
             using var search = await GetAsync(factory, "/api/v1/Streets/search?q=5 AVE");
+            using var fronts = await PostAsync(factory, Lot);
 
             Assert.Equal(HttpStatusCode.BadGateway, lines.StatusCode);
             Assert.Equal(HttpStatusCode.BadGateway, search.StatusCode);
+            Assert.Equal(HttpStatusCode.BadGateway, fronts.StatusCode);
         }
 
         private static async Task<HttpResponseMessage> GetAsync(ApiFactory factory, string uri)
         {
             using var client = factory.CreateClient();
             return await client.GetAsync(uri, TestContext.Current.CancellationToken);
+        }
+
+        private static async Task<HttpResponseMessage> PostAsync(ApiFactory factory, string body)
+        {
+            using var client = factory.CreateClient();
+            using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+            return await client.PostAsync("/api/v1/Streets/fronts", content, TestContext.Current.CancellationToken);
         }
 
         private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response) =>
