@@ -141,41 +141,54 @@ namespace MicroService.Service.Services.Streets
         public static bool IsValid(string name) =>
             !string.IsNullOrWhiteSpace(name) && name.Length <= MaxLength && AllowedPattern().IsMatch(name);
 
-        private static string DisplayWord(string[] words, int index)
+        private static string DisplayWord(string[] words, int index) =>
+            DisplayDirection(words, index) ?? DisplayNumber(words, index) ?? (EndsName(words, index) ? DisplayType(words[index]) : words[index] switch
+            {
+                "ST" => "St.",
+                "DR" => "Dr.",
+                "OF" or "THE" when index > 0 => words[index].ToLowerInvariant(),
+                _ => DisplayType(words[index]),
+            });
+
+        /// <summary>
+        /// A one-letter direction that starts the name or, after two or more words, ends it; AVE S is Avenue S.
+        /// </summary>
+        private static string? DisplayDirection(string[] words, int index)
         {
-            var word = words[index];
-            var isFirst = index == 0;
-            var isLast = index == words.Length - 1;
-            if (word is "FDR" or "II")
-            {
-                return word;
-            }
-
-            if (!isFirst && (word is "OF" or "THE"))
-            {
-                return word.ToLowerInvariant();
-            }
-
-            if (Directions.TryGetValue(word, out var direction) && word.Length == 1 && ((isFirst && !isLast) || (isLast && words.Length >= 3)))
-            {
-                return Capitalize(direction);
-            }
-
-            if (int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && !isLast && Types.ContainsKey(words[index + 1]))
-            {
-                return words[index + 1] == "AVE" && number is > 0 and <= 12 ? Ordinals[number - 1] : Ordinal(number);
-            }
-
-            // ST is Saint and DR is Doctor unless they end the name, a direction aside: ST NICHOLAS AVE, AVE ST JOHN
-            var endsName = !isFirst && (isLast || (index == words.Length - 2 && Directions.ContainsKey(words[^1])));
-            return word switch
-            {
-                "ST" when !endsName => "St.",
-                "DR" when !endsName => "Dr.",
-                "JR" => "Jr.",
-                _ => Types.TryGetValue(word, out var type) ? type : Capitalize(word),
-            };
+            var starts = index == 0 && words.Length > 1;
+            var ends = index == words.Length - 1 && words.Length >= 3;
+            return (starts || ends) && words[index].Length == 1 && Directions.TryGetValue(words[index], out var direction)
+                ? Capitalize(direction)
+                : null;
         }
+
+        /// <summary>
+        /// The number of a numbered street: Fifth Avenue, but 13th Avenue and 5th Street.
+        /// </summary>
+        private static string? DisplayNumber(string[] words, int index)
+        {
+            if (index == words.Length - 1 || !Types.ContainsKey(words[index + 1])
+                || !int.TryParse(words[index], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            {
+                return null;
+            }
+
+            return words[index + 1] == "AVE" && number is > 0 and <= 12 ? Ordinals[number - 1] : Ordinal(number);
+        }
+
+        /// <summary>
+        /// True for the word that ends the name, a direction aside: there ST is Street and DR is Drive,
+        /// and elsewhere they are Saint and Doctor (ST NICHOLAS AVE, AVE ST JOHN).
+        /// </summary>
+        private static bool EndsName(string[] words, int index) =>
+            index > 0 && (index == words.Length - 1 || (index == words.Length - 2 && Directions.ContainsKey(words[^1])));
+
+        private static string DisplayType(string word) => word switch
+        {
+            "FDR" or "II" => word,
+            "JR" => "Jr.",
+            _ => Types.TryGetValue(word, out var type) ? type : Capitalize(word),
+        };
 
         private static string Ordinal(int number) => number + ((number % 100) is >= 11 and <= 13 ? "th" : (number % 10) switch
         {
