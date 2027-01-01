@@ -5,11 +5,11 @@
   </PropertyGroup>
 
   <ItemGroup Label="Analyzers">
-    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
+    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.1" />
   </ItemGroup>
 
   <ItemGroup Label="ASP.NET Core / Runtime">
-    <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
+    <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.3" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="11.0.1" />
   </ItemGroup>
 
