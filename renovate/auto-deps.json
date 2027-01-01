@@ -39,6 +39,12 @@
       "groupName": "Playwright",
       "groupSlug": "playwright",
       "automerge": false
+    },
+    {
+      "description": "Images and dev container features outside Docker Hub have no release date, so the 3-day wait can't apply to them; without this rule every run shows a warning",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/**", "mcr.microsoft.com/**"],
+      "minimumReleaseAge": null
     }
   ]
 }
