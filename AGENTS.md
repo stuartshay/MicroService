@@ -79,3 +79,10 @@ request. In particular:
   belong to the current change.
 - Use `--force-with-lease` only when a stack rebase requires rewriting a
   feature branch; never force-push `master`.
+
+## Dependency updates
+
+Exception to the merge rules, approved by the owner on 2027-01-01: Renovate merges its own
+dependency pull request when every check passes, without waiting for a review, and the daily
+dependency check may finish a stuck one. This covers dependency updates only. Every other merge
+still follows the rules in this file.
