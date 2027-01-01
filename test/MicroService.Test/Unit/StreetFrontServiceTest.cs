@@ -143,6 +143,43 @@ namespace MicroService.Test.Unit
             Assert.Empty(found.Corners);
         }
 
+        [Theory(DisplayName = "Street fronts - a street passes a side when it runs along at least half of it")]
+        [InlineData(95, 105, 0)]
+        [InlineData(0, 140, 1)]
+        [InlineData(0, 105, 1)]
+        [InlineData(0, 60, 0)]
+        public async Task StreetAlongPartOfTheSide(double from, double to, int fronts)
+        {
+            _fake.Streets["5 AVE"] = [Line((0, from), (0, to))];
+
+            Assert.Equal(fronts, (await GetAsync(Shape((15, 50), (45, 50), (45, 150), (15, 150)))).Fronts.Count);
+        }
+
+        [Fact(DisplayName = "Street fronts - on the narrowest street the point is still across its centre line")]
+        public async Task NarrowStreet()
+        {
+            var found = await GetAsync(Shape((2.5, 100), (30, 100), (30, 110), (2.5, 110)));
+
+            AssertAt(Assert.Single(found.Fronts).Point, -1.25, 105);
+        }
+
+        [Fact(DisplayName = "Street fronts - sharp and inward corners have no point across")]
+        public async Task NoCornerAcross()
+        {
+            // Inward: the two streets cross inside an L; sharp: two streets that meet at 20 degrees
+            _fake.Streets["W  42 ST"] = [Line((-300, 0), (300, 0))];
+            var inward = await GetAsync(Shape((-15, 15), (-15, 40), (-40, 40), (-40, -40), (40, -40), (40, -15), (-15, -15)));
+            Assert.Empty(inward.Corners);
+
+            _fake.Streets.Clear();
+            _fake.Streets["BROADWAY"] = [Line((-15, 0), (-15, 300))];
+            _fake.Streets["7 AVE"] = [Line((20, 0), (129, 300))];
+            _fake.Streets["W  46 ST"] = [];
+            var sharp = await GetAsync(Shape((0, 20), (43.7, 140), (0, 140)));
+            Assert.Equal(["Broadway", "Seventh Avenue"], sharp.Fronts.Select(f => f.Street).Order());
+            Assert.Empty(sharp.Corners);
+        }
+
         [Fact(DisplayName = "Street fronts - a shape without an area has none")]
         public async Task NoArea()
         {

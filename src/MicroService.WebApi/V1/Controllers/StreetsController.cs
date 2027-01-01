@@ -32,7 +32,6 @@ namespace MicroService.WebApi.V1.Controllers
         // The centerline changes a few times a year
         private const string CacheControl = "public, max-age=86400";
 
-        // The largest lots have a few thousand positions
         private const int MaxShapeBytes = 512 * 1024;
 
         private static readonly Envelope City = new(-74.3, -73.65, 40.45, 40.95);
@@ -177,11 +176,12 @@ namespace MicroService.WebApi.V1.Controllers
         /// where a visitor sees it from, on the far sidewalk straight out from its middle. Each of the corners
         /// is where two fronts on different streets meet, with the point diagonally across, where both show.
         ///
-        /// A side is a front when it is at least 4 m long and a street's centre line runs along it within 30 m.
+        /// A side is a front when it is at least 4 m long and a street's centre line runs along at least half of
+        /// it within 30 m.
         /// These are proposals: a lot can hold more than one building, and its fronts are then too long.
-        /// A building away from any street, as in a park, has none.
+        /// A building away from any street, as in a park, or outside the city has none.
         /// </remarks>
-        /// <param name="shape">The shape, at most 1000 m across, in New York City.</param>
+        /// <param name="shape">The shape, at most 1000 m across and 5000 positions.</param>
         /// <param name="cancellationToken">Cancels the request</param>
         /// <returns>The fronts and corners</returns>
         [HttpPost("fronts", Name = "GetStreetFronts")]
@@ -244,10 +244,17 @@ namespace MicroService.WebApi.V1.Controllers
                 return null;
             }
 
+            if (geometry.NumPoints > StreetFrontService.MaxShapePositions)
+            {
+                ModelState.AddModelError(nameof(shape), $"shape has at most {StreetFrontService.MaxShapePositions} positions.");
+                return null;
+            }
+
+            // A cheap check that catches [latitude, longitude]; a shape just outside the city has no fronts
             var box = geometry.EnvelopeInternal;
             if (!City.Contains(box))
             {
-                ModelState.AddModelError(nameof(shape), "shape is not in New York City. Positions are [longitude, latitude].");
+                ModelState.AddModelError(nameof(shape), "shape is not in or near New York City. Positions are [longitude, latitude].");
                 return null;
             }
 

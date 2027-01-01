@@ -145,7 +145,7 @@ namespace MicroService.Test.Controllers
         [InlineData("{\"type\":\"Point\",\"coordinates\":[-73.98,40.75]}", "GeoJSON")]
         [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[null,null],[-73.9801,40.75],[-73.98,40.7501],[null,null]]]}", "GeoJSON")]
         [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[-73.98],[-73.9801],[-73.9802],[-73.98]]]}", "GeoJSON")]
-        [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[40.75,-73.98],[40.7501,-73.98],[40.7501,-73.9801],[40.75,-73.98]]]}", "New York City")]
+        [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[40.75,-73.98],[40.7501,-73.98],[40.7501,-73.9801],[40.75,-73.98]]]}", "in or near New York City")]
         [InlineData("{\"type\":\"Polygon\",\"coordinates\":[[[-73.98,40.75],[-73.96,40.75],[-73.96,40.751],[-73.98,40.75]]]}", "1000 metres")]
         public async Task Fronts_BadRequest(string body, string message)
         {
@@ -154,6 +154,39 @@ namespace MicroService.Test.Controllers
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             using var document = await ReadJsonAsync(response);
             Assert.Contains(message, document.RootElement.GetProperty("errors").GetProperty("shape")[0].GetString(), StringComparison.Ordinal);
+        }
+
+        [Fact(DisplayName = "Streets API - a shape has at most 5000 positions")]
+        public async Task Fronts_TooManyPositions()
+        {
+            static string Circle(int positions)
+            {
+                var ring = Enumerable.Range(0, positions - 1).Select(i => 2 * Math.PI * i / (positions - 1))
+                    .Select(a => FakeCenterline.At(100 + (50 * Math.Cos(a)), 1100 + (50 * Math.Sin(a)))).ToList();
+                ring.Add(ring[0]);
+                return JsonSerializer.Serialize(new { type = "Polygon", coordinates = new[] { ring } });
+            }
+
+            using var most = await PostAsync(_factory, Circle(5000));
+            using var tooMany = await PostAsync(_factory, Circle(5001));
+
+            Assert.Equal(HttpStatusCode.OK, most.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+            using var document = await ReadJsonAsync(tooMany);
+            Assert.Equal("shape has at most 5000 positions.", document.RootElement.GetProperty("errors").GetProperty("shape")[0].GetString());
+        }
+
+        [Fact(DisplayName = "Streets API - a shape across the Hudson has no fronts")]
+        public async Task Fronts_JerseyCity()
+        {
+            await using var factory = new ApiFactory();
+            factory.Centerline.Streets.Clear();
+
+            using var response = await PostAsync(factory, "{\"type\":\"Polygon\",\"coordinates\":[[[-74.04,40.72],[-74.0398,40.72],[-74.0398,40.7202],[-74.04,40.72]]]}");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var document = await ReadJsonAsync(response);
+            Assert.Equal(0, document.RootElement.GetProperty("fronts").GetArrayLength());
         }
 
         [Theory(DisplayName = "Streets API - a body that isn't JSON is 400")]

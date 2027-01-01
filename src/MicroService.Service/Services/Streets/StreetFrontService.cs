@@ -1,6 +1,7 @@
 using NetTopologySuite.Algorithm;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Geometries.Utilities;
+using NetTopologySuite.Index.Strtree;
 using NetTopologySuite.Simplify;
 using System;
 using System.Collections.Generic;
@@ -26,6 +27,11 @@ namespace MicroService.Service.Services.Streets
         /// The widest and highest shape a request takes: a large campus, not a park.
         /// </summary>
         public const double MaxShapeMetres = 1000;
+
+        /// <summary>
+        /// The most positions a shape has; the city's most detailed lots have a few hundred.
+        /// </summary>
+        public const int MaxShapePositions = 5000;
 
         /// <summary>
         /// The most positions a front's line has.
@@ -82,9 +88,7 @@ namespace MicroService.Service.Services.Streets
             around.ExpandBy(MaxFarRoadwayMetres / plane.MetresPerLongitude, MaxFarRoadwayMetres / MetresPerDegree);
 
             var nearby = await _centerline.GetStreetsAroundAsync(around, cancellationToken).ConfigureAwait(false);
-            var streets = nearby
-                .SelectMany(s => LineStringExtracter.GetLines(s.Shape).OfType<LineString>().Select(l => new Street(s.Name, [.. l.Coordinates.Select(plane.ToMetres)])))
-                .ToList();
+            var streets = new Streets(nearby, plane);
 
             var flat = shape.Copy();
             flat.Apply(new ToPlane(plane));
@@ -92,9 +96,8 @@ namespace MicroService.Service.Services.Streets
 
             var fronts = new List<StreetFront>();
             var corners = new List<StreetCorner>();
-            foreach (var polygon in PolygonExtracter.GetPolygons(flat).OfType<Polygon>().Where(p => !p.IsEmpty))
+            foreach (var runs in PolygonExtracter.GetPolygons(flat).OfType<Polygon>().Where(p => !p.IsEmpty).Select(p => Runs(Sides(p, flat, streets))))
             {
-                var runs = Runs(Sides(polygon, flat, streets));
                 fronts.AddRange(runs.Select(run => ToFront(run, flat, streets, plane)));
                 corners.AddRange(Corners(runs, plane));
             }
@@ -105,7 +108,7 @@ namespace MicroService.Service.Services.Streets
         /// <summary>
         /// The outline's sides in order, counterclockwise, without the small steps, each with the street it faces.
         /// </summary>
-        private static List<Side> Sides(Polygon polygon, Geometry shape, List<Street> streets)
+        private static List<Side> Sides(Polygon polygon, Geometry shape, Streets streets)
         {
             var ring = polygon.ExteriorRing.Coordinates;
             if (!Orientation.IsCCW(ring))
@@ -123,27 +126,38 @@ namespace MicroService.Service.Services.Streets
             return [.. points.Zip(points.Skip(1)).Where(p => p.First.Distance(p.Second) > 0).Select(p => ToSide(p.First, p.Second, shape, streets))];
         }
 
-        private static Side ToSide(Coordinate from, Coordinate to, Geometry shape, List<Street> streets)
+        private static Side ToSide(Coordinate from, Coordinate to, Geometry shape, Streets streets)
         {
             var metres = from.Distance(to);
             var (east, north) = ((to.X - from.X) / metres, (to.Y - from.Y) / metres);
 
             // The outline runs counterclockwise, so the street is on the right
             var side = new Side(from, to, new Coordinate(north, -east), metres, null);
-            return side with { View = Look(side.Middle, side.Out, shape, streets) };
+            return side with { View = Passing(side, shape, streets) };
+        }
+
+        /// <summary>
+        /// The street that runs along a side: the one seen from at least two of its quarter, middle and three
+        /// quarter points, so the end of a street that only touches the side isn't one. Null without one.
+        /// </summary>
+        private static View? Passing(Side side, Geometry shape, Streets streets)
+        {
+            double[] parts = [0.5, 0.25, 0.75];
+            return parts
+                .Select(part => Look(side.At(side.Metres * part), side.Out, shape, streets))
+                .OfType<View>()
+                .GroupBy(view => view.Street)
+                .FirstOrDefault(seen => seen.Count() >= 2)?
+                .First();
         }
 
         /// <summary>
         /// The street straight out from a side: the nearest one that runs along it, when the shape itself isn't
         /// in between. Null without one.
         /// </summary>
-        private static View? Look(Coordinate from, Coordinate towards, Geometry shape, List<Street> streets)
+        private static View? Look(Coordinate from, Coordinate towards, Geometry shape, Streets streets)
         {
-            var crossings = streets
-                .SelectMany(s => s.Line.Zip(s.Line.Skip(1), (a, b) => (s.Name, Metres: Crossing(from, towards, a, b))))
-                .Where(c => c.Metres is >= MinStreetMetres and <= MaxFarRoadwayMetres)
-                .Select(c => (c.Name, Metres: c.Metres!.Value))
-                .ToList();
+            var crossings = streets.Crossings(from, towards);
             if (crossings.Count == 0)
             {
                 return null;
@@ -158,8 +172,9 @@ namespace MicroService.Service.Services.Streets
 
             // The building line to the near roadway is as far as the far roadway to the other side. An
             // avenue with a median has two centre lines; on any other street near and far are the same.
+            // In an alley-wide street half of that is still across.
             var far = crossings.Where(c => c.Name == name).Max(c => c.Metres);
-            return new View(name, near + far - SidewalkMetres);
+            return new View(name, far + Math.Max(near - SidewalkMetres, near / 2));
         }
 
         /// <summary>
@@ -169,7 +184,7 @@ namespace MicroService.Service.Services.Streets
         {
             var (dx, dy) = (b.X - a.X, b.Y - a.Y);
             var cross = (towards.X * dy) - (towards.Y * dx);
-            if (Math.Abs(cross) < MinFacingSine * a.Distance(b) || cross == 0)
+            if (Math.Abs(cross) <= MinFacingSine * a.Distance(b))
             {
                 return null;
             }
@@ -230,31 +245,23 @@ namespace MicroService.Service.Services.Streets
             side.View?.Street == next.View?.Street
             && (side.View is null || (side.Out.X * next.Out.X) + (side.Out.Y * next.Out.Y) > MinStraightOnCosine);
 
-        private static StreetFront ToFront(Run run, Geometry shape, List<Street> streets, Plane plane)
+        private static StreetFront ToFront(Run run, Geometry shape, Streets streets, Plane plane)
         {
             // The side that holds the middle of the front, and the view from there
-            var half = run.Metres / 2;
-            var side = run.Sides[0];
-            foreach (var next in run.Sides)
+            var before = 0.0;
+            var index = 0;
+            while (index < run.Sides.Count - 1 && before + run.Sides[index].Metres < run.Metres / 2)
             {
-                side = next;
-                if (half <= side.Metres)
-                {
-                    break;
-                }
-
-                half -= side.Metres;
+                before += run.Sides[index].Metres;
+                index++;
             }
 
-            var middle = Along(side.From, new Coordinate(side.Out.Y * -1, side.Out.X), Math.Min(half, side.Metres));
-            var view = Look(middle, side.Out, shape, streets);
-            if (view?.Street != side.View!.Street)
-            {
-                (middle, view) = (side.Middle, side.View);
-            }
+            var side = run.Sides[index];
+            var middle = side.At((run.Metres / 2) - before);
+            var view = Look(middle, side.Out, shape, streets) is { } seen && seen.Street == side.View!.Street ? seen : side.View!;
 
             return new StreetFront(
-                StreetNames.Display(view!.Street),
+                StreetNames.Display(view.Street),
                 [.. Line(run).Select(plane.ToPosition)],
                 Math.Round(run.Metres, 1),
                 plane.ToPosition(Along(middle, side.Out, view.Metres)));
@@ -309,8 +316,6 @@ namespace MicroService.Service.Services.Streets
         private static Coordinate Along(Coordinate from, Coordinate direction, double metres) =>
             new(from.X + (direction.X * metres), from.Y + (direction.Y * metres));
 
-        private sealed record Street(string Name, Coordinate[] Line);
-
         /// <summary>
         /// The street a side looks at, and how far out its far sidewalk is.
         /// </summary>
@@ -318,10 +323,41 @@ namespace MicroService.Service.Services.Streets
 
         private sealed record Side(Coordinate From, Coordinate To, Coordinate Out, double Metres, View? View)
         {
-            public Coordinate Middle => new((From.X + To.X) / 2, (From.Y + To.Y) / 2);
+            public Coordinate At(double metres) => Along(From, new Coordinate(-Out.Y, Out.X), metres);
         }
 
         private sealed record Run(List<Side> Sides, double Metres, double GapAfter);
+
+        /// <summary>
+        /// The straight pieces of the centre lines near the shape, found by where they are.
+        /// </summary>
+        private sealed class Streets
+        {
+            private readonly STRtree<(string Name, Coordinate A, Coordinate B)> _pieces = new();
+
+            public Streets(IEnumerable<StreetSegment> segments, Plane plane)
+            {
+                foreach (var (name, shape) in segments)
+                {
+                    foreach (var line in LineStringExtracter.GetLines(shape).Select(l => l.Coordinates.Select(plane.ToMetres).ToList()))
+                    {
+                        foreach (var (a, b) in line.Zip(line.Skip(1)))
+                        {
+                            _pieces.Insert(new Envelope(a, b), (name, a, b));
+                        }
+                    }
+                }
+            }
+
+            /// <summary>
+            /// The streets a view crosses that run along the side it is from, and how far out.
+            /// </summary>
+            public List<(string Name, double Metres)> Crossings(Coordinate from, Coordinate towards) =>
+                [.. _pieces.Query(new Envelope(from, Along(from, towards, MaxFarRoadwayMetres)))
+                    .Select(piece => (piece.Name, Metres: Crossing(from, towards, piece.A, piece.B)))
+                    .Where(c => c.Metres is >= MinStreetMetres and <= MaxFarRoadwayMetres)
+                    .Select(c => (c.Name, c.Metres!.Value))];
+        }
 
         /// <summary>
         /// Metres east and north of a middle point; exact enough over one lot.
