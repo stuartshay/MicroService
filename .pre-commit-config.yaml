@@ -54,8 +54,9 @@ repos:
     hooks:
       - id: codespell
         # New Dorp is a Staten Island place name in the National Register positions;
-        # descriptio is the Park Zones export's description field, cut to 10 characters
-        args: [--ignore-words-list, "dorp,descriptio"]
+        # descriptio is the Park Zones export's description field, cut to 10 characters;
+        # nd is the ending of 2nd
+        args: [--ignore-words-list, "dorp,descriptio,nd"]
         exclude: ^(files/|cspell\.json)
 
   - repo: https://github.com/streetsidesoftware/cspell-cli

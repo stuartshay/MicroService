@@ -4,11 +4,15 @@ using MicroService.Service.Services.Streets;
 using MicroService.Service.Services.Subway;
 using Microsoft.AspNetCore.Mvc;
 using NetTopologySuite.Features;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.IO.Converters;
+using System.Text.Json;
 
 namespace MicroService.WebApi.V1.Controllers
 {
     /// <summary>
-    ///  Streets Controller: street lines for a map from the city's Street Centerline (CSCL), and street names
+    ///  Streets Controller: street lines for a map from the city's Street Centerline (CSCL), street names,
+    ///  and the sides of a building that face a street
     /// </summary>
     [ApiController]
     [ApiVersion("1.0")]
@@ -28,16 +32,24 @@ namespace MicroService.WebApi.V1.Controllers
         // The centerline changes a few times a year
         private const string CacheControl = "public, max-age=86400";
 
+        private const int MaxShapeBytes = 512 * 1024;
+
+        private static readonly Envelope City = new(-74.3, -73.65, 40.45, 40.95);
+
+        private static readonly JsonSerializerOptions GeoJsonOptions = new() { Converters = { new GeoJsonConverterFactory() } };
+
         private readonly StreetLineService _lines;
+        private readonly StreetFrontService _fronts;
         private readonly StreetCenterlineClient _centerline;
         private readonly ILogger<StreetsController> _logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="StreetsController"/> class.
         /// </summary>
-        public StreetsController(StreetLineService lines, StreetCenterlineClient centerline, ILogger<StreetsController> logger)
+        public StreetsController(StreetLineService lines, StreetFrontService fronts, StreetCenterlineClient centerline, ILogger<StreetsController> logger)
         {
             _lines = lines;
+            _fronts = fronts;
             _centerline = centerline;
             _logger = logger;
         }
@@ -154,6 +166,50 @@ namespace MicroService.WebApi.V1.Controllers
         }
 
         /// <summary>
+        ///  Get Street Fronts
+        /// </summary>
+        /// <remarks>
+        /// The sides of a building's shape that face a street, longest first. Send a GeoJSON Polygon or
+        /// MultiPolygon in WGS84, such as a MapPLUTO tax lot. It only reads; it is a POST to carry the shape.
+        ///
+        /// Each front has its street, its line (2 to 8 positions from end to end), its length and point:
+        /// where a visitor sees it from, on the far sidewalk straight out from its middle. Each of the corners
+        /// is where two fronts on different streets meet, with the point diagonally across, where both show.
+        ///
+        /// A side is a front when it is at least 4 m long and a street's centre line runs along at least half of
+        /// it within 30 m.
+        /// These are proposals: a lot can hold more than one building, and its fronts are then too long.
+        /// A building away from any street, as in a park, or outside the city has none.
+        /// </remarks>
+        /// <param name="shape">The shape, at most 1000 m across and 5000 positions.</param>
+        /// <param name="cancellationToken">Cancels the request</param>
+        /// <returns>The fronts and corners</returns>
+        [HttpPost("fronts", Name = "GetStreetFronts")]
+        [Consumes("application/json", "application/geo+json")]
+        [Produces("application/json")]
+        [RequestSizeLimit(MaxShapeBytes)]
+        [ProducesResponseType(typeof(StreetFronts), StatusCodes.Status200OK, Description = "The street sides")]
+        [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+        public async Task<IActionResult> GetFronts([FromBody] JsonElement shape, CancellationToken cancellationToken = default)
+        {
+            var geometry = ValidateShape(shape);
+            if (geometry is null)
+            {
+                return ValidationProblem(ModelState);
+            }
+
+            try
+            {
+                return Ok(await _fronts.GetFrontsAsync(geometry, cancellationToken));
+            }
+            catch (Exception exception) when (IsCenterlineFailure(exception, cancellationToken))
+            {
+                return CenterlineUnavailable(exception);
+            }
+        }
+
+        /// <summary>
         /// NYC Open Data failed or did not answer in time (the HttpClient timeout cancels the call); a
         /// caller that went away cancels too, and that is not a failure to report.
         /// </summary>
@@ -168,6 +224,49 @@ namespace MicroService.WebApi.V1.Controllers
                 detail: "NYC Open Data did not answer; try again later.",
                 statusCode: StatusCodes.Status502BadGateway,
                 title: "The street centerline could not be read");
+        }
+
+        private Geometry? ValidateShape(JsonElement shape)
+        {
+            Geometry? geometry = null;
+            try
+            {
+                geometry = shape.ValueKind == JsonValueKind.Object ? shape.Deserialize<Geometry>(GeoJsonOptions) : null;
+            }
+            catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException or FormatException or NotSupportedException)
+            {
+                // Not a geometry: the message below says what is
+            }
+
+            if (geometry is not (Polygon or MultiPolygon) || geometry.IsEmpty)
+            {
+                ModelState.AddModelError(nameof(shape), "shape is a GeoJSON Polygon or MultiPolygon with closed rings of [longitude, latitude] positions.");
+                return null;
+            }
+
+            if (geometry.NumPoints > StreetFrontService.MaxShapePositions)
+            {
+                ModelState.AddModelError(nameof(shape), $"shape has at most {StreetFrontService.MaxShapePositions} positions.");
+                return null;
+            }
+
+            // A cheap check that catches [latitude, longitude]; a shape just outside the city has no fronts
+            var box = geometry.EnvelopeInternal;
+            if (!City.Contains(box))
+            {
+                ModelState.AddModelError(nameof(shape), "shape is not in or near New York City. Positions are [longitude, latitude].");
+                return null;
+            }
+
+            const double metresPerDegree = 111_320;
+            var width = box.Width * metresPerDegree * Math.Cos(box.Centre.Y * Math.PI / 180);
+            if (Math.Max(width, box.Height * metresPerDegree) > StreetFrontService.MaxShapeMetres)
+            {
+                ModelState.AddModelError(nameof(shape), $"shape is at most {StreetFrontService.MaxShapeMetres} metres across.");
+                return null;
+            }
+
+            return geometry;
         }
 
         private List<string> ValidateNames(string? names)

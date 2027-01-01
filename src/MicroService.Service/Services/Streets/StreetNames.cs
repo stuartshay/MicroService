@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -32,6 +33,21 @@ namespace MicroService.Service.Services.Streets
         {
             ["EAST"] = "E", ["WEST"] = "W", ["NORTH"] = "N", ["SOUTH"] = "S",
             ["E"] = "EAST", ["W"] = "WEST", ["N"] = "NORTH", ["S"] = "SOUTH",
+        };
+
+        private static readonly string[] Ordinals =
+            ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"];
+
+        /// <summary>
+        /// CSCL's street types, written out.
+        /// </summary>
+        private static readonly Dictionary<string, string> Types = new(StringComparer.Ordinal)
+        {
+            ["AVE"] = "Avenue", ["ST"] = "Street", ["PL"] = "Place", ["BLVD"] = "Boulevard", ["RD"] = "Road",
+            ["DR"] = "Drive", ["PKWY"] = "Parkway", ["LN"] = "Lane", ["TER"] = "Terrace", ["CT"] = "Court",
+            ["SQ"] = "Square", ["PLZ"] = "Plaza", ["CIR"] = "Circle", ["CRES"] = "Crescent", ["EXPY"] = "Expressway",
+            ["HWY"] = "Highway", ["ALY"] = "Alley", ["GRN"] = "Green", ["HTS"] = "Heights", ["TPKE"] = "Turnpike",
+            ["GDNS"] = "Gardens", ["ESPL"] = "Esplanade", ["PROM"] = "Promenade", ["BDWK"] = "Boardwalk",
         };
 
         /// <summary>
@@ -108,10 +124,89 @@ namespace MicroService.Service.Services.Streets
             string.Join(' ', (name ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
         /// <summary>
+        /// A CSCL name as people write it: "5 AVE" is "Fifth Avenue" and "W  42 ST" is "West 42nd Street".
+        /// </summary>
+        public static string Display(string name)
+        {
+            var words = Collapse(name).ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var display = string.Join(' ', words.Select((_, i) => DisplayWord(words, i)));
+
+            // "MC KINLEY AVE" is McKinley Avenue
+            return display.Replace("Mc ", "Mc", StringComparison.Ordinal);
+        }
+
+        /// <summary>
         /// True for a name the requests take: letters, figures, spaces, apostrophes and hyphens, at most <see cref="MaxLength"/> characters.
         /// </summary>
         public static bool IsValid(string name) =>
             !string.IsNullOrWhiteSpace(name) && name.Length <= MaxLength && AllowedPattern().IsMatch(name);
+
+        private static string DisplayWord(string[] words, int index) =>
+            DisplayDirection(words, index) ?? DisplayNumber(words, index) ?? (EndsName(words, index) ? DisplayType(words[index]) : words[index] switch
+            {
+                "ST" => "St.",
+                "DR" => "Dr.",
+                "OF" or "THE" when index > 0 => words[index].ToLowerInvariant(),
+                _ => DisplayType(words[index]),
+            });
+
+        /// <summary>
+        /// A one-letter direction that starts the name or, after two or more words, ends it; AVE S is Avenue S.
+        /// </summary>
+        private static string? DisplayDirection(string[] words, int index)
+        {
+            var starts = index == 0 && words.Length > 1;
+            var ends = index == words.Length - 1 && words.Length >= 3;
+            return (starts || ends) && words[index].Length == 1 && Directions.TryGetValue(words[index], out var direction)
+                ? Capitalize(direction)
+                : null;
+        }
+
+        /// <summary>
+        /// The number of a numbered street: Fifth Avenue, but 13th Avenue and 5th Street.
+        /// </summary>
+        private static string? DisplayNumber(string[] words, int index)
+        {
+            if (index == words.Length - 1 || !Types.ContainsKey(words[index + 1])
+                || !int.TryParse(words[index], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            {
+                return null;
+            }
+
+            return words[index + 1] == "AVE" && number is > 0 and <= 12 ? Ordinals[number - 1] : Ordinal(number);
+        }
+
+        /// <summary>
+        /// True for the word that ends the name, a direction aside: there ST is Street and DR is Drive,
+        /// and elsewhere they are Saint and Doctor (ST NICHOLAS AVE, AVE ST JOHN).
+        /// </summary>
+        private static bool EndsName(string[] words, int index) =>
+            index > 0 && (index == words.Length - 1 || (index == words.Length - 2 && Directions.ContainsKey(words[^1])));
+
+        private static string DisplayType(string word) => word switch
+        {
+            "FDR" or "II" => word,
+            "JR" => "Jr.",
+            _ => Types.TryGetValue(word, out var type) ? type : Capitalize(word),
+        };
+
+        private static string Ordinal(int number) => number + ((number % 100) is >= 11 and <= 13 ? "th" : (number % 10) switch
+        {
+            1 => "st",
+            2 => "nd",
+            3 => "rd",
+            _ => "th",
+        });
+
+        /// <summary>
+        /// A word with a capital first, and after a hyphen, O' or Mc: O'Brien, McGuinness.
+        /// </summary>
+        private static string Capitalize(string word) =>
+            CapitalPattern().Replace(word.ToLowerInvariant(), m => m.Groups[1].Value switch
+            {
+                "mc" => "Mc" + m.Groups[2].Value.ToUpperInvariant(),
+                var before => before.ToUpperInvariant() + m.Groups[2].Value.ToUpperInvariant(),
+            });
 
         private static string[] Choices(string word, bool leading)
         {
@@ -146,5 +241,8 @@ namespace MicroService.Service.Services.Streets
 
         [GeneratedRegex(@"^[A-Za-z0-9 .'\-]+$")]
         private static partial Regex AllowedPattern();
+
+        [GeneratedRegex(@"^(mc|o'|)([a-z])|(?<=-)()([a-z])")]
+        private static partial Regex CapitalPattern();
     }
 }

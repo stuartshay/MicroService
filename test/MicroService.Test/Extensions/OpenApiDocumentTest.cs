@@ -37,7 +37,7 @@ namespace MicroService.Test.Extensions
             Assert.Equal("1.0", document["info"]!["version"]!.GetValue<string>());
 
             var paths = document["paths"]!.AsObject().Select(path => path.Key).ToList();
-            Assert.Equal(19, paths.Count);
+            Assert.Equal(20, paths.Count);
             Assert.Contains("/api/v1/FeatureService/{id}", paths);
             Assert.Contains("/api/v1/Subway/services", paths);
             Assert.Contains("/api/v1/Subway/lines", paths);

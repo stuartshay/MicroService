@@ -42,6 +42,12 @@ namespace MicroService.Test.Unit
             [Longitude, Latitude + (toNorth / MetresPerDegree)],
         ];
 
+        /// <summary>
+        /// A [lon, lat] point this many metres east and north of the avenue's south end.
+        /// </summary>
+        public static double[] At(double east, double north) =>
+            [Longitude + (east / (MetresPerDegree * Math.Cos(Latitude * Math.PI / 180))), Latitude + (north / MetresPerDegree)];
+
         public static (double Latitude, double Longitude) North(double metres) => (Latitude + (metres / MetresPerDegree), Longitude);
 
         /// <summary>
@@ -78,10 +84,13 @@ namespace MicroService.Test.Unit
             new { full_street_name = "MADISON AVE", boroughcode = "1" },
         });
 
+        // The streets around a shape are asked for by area, not by name: all of them are near
+        private static bool IsAreaQuery(string query) => query.Contains("intersects(the_geom", StringComparison.Ordinal);
+
         private string Segments(string query)
         {
             var rows = Streets
-                .Where(s => query.Contains($"'{s.Key}'", StringComparison.Ordinal))
+                .Where(s => IsAreaQuery(query) || query.Contains($"'{s.Key}'", StringComparison.Ordinal))
                 .SelectMany(s => s.Value.Select(segment => new
                 {
                     full_street_name = s.Key,

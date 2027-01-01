@@ -46,6 +46,9 @@ are published in NAD83 while others use WGS84. This API:
 | `GET /api/v1/Subway/stations` | The stations within `radius` metres (10-500, default 100) of each `near=lat,lon;lat,lon` point (up to 300), with their routes, and the union of those routes |
 | `GET /api/v1/Subway/entrances` | The MTA's subway entrances and exits as GeoJSON points, for `complexes=611,612` (MTA complex ids, up to 300) or within `radius` metres (1-1000, default 150) of `near=lat,lon`, nearest first; properties `type`, `entry`, `exit`, `elevator`, `stationId`, `complexId`, `stopName`, `routes` |
 | `GET /api/v1/Subway/outlines` | Station outlines from OpenStreetMap (© OpenStreetMap contributors, ODbL) as GeoJSON: the platform areas and station buildings of `complexes=611,612`, or every outline within `radius` metres (1-1000, default 150) of `near=lat,lon`, nearest first, including closed stations (`closedStation`) and their `track`; properties `kind`, `name`, `level`, `complexId`, `osmId`, `wikidata` (closed only), `source`, `attribution` |
+| `GET /api/v1/Streets/lines` | Street centre lines as GeoJSON from the city's Street Centerline (NYC Open Data): `names=5 AVE,MADISON AVE` (1-10), `borough=MN` (required); `places=lat,lon;lat,lon` keeps only the stretch along them |
+| `GET /api/v1/Streets/search` | Street names containing `q`, as the Street Centerline spells them, with their borough |
+| `POST /api/v1/Streets/fronts` | The sides of a building that face a street. The body is its shape, such as a MapPLUTO tax lot, as a GeoJSON Polygon or MultiPolygon up to 1000 m across. Each front has its street, its line, its length and the point across the street to see it from; each corner where two meet has the point diagonally across. It only reads |
 
 Datasets include Historic Districts, Individual Landmark Sites, the LPC
 Individual Landmark and Historic District Building Database, Scenic Landmarks,

@@ -52,5 +52,38 @@ namespace MicroService.Test.Unit
 
         [Fact(DisplayName = "Street names - longer than 64 is not a name")]
         public void IsValid_TooLong() => Assert.False(StreetNames.IsValid(new string('A', 65)));
+
+        [Theory(DisplayName = "Street names - display writes a CSCL name as people do")]
+        [InlineData("5 AVE", "Fifth Avenue")]
+        [InlineData("12 AVE", "Twelfth Avenue")]
+        [InlineData("13 AVE", "13th Avenue")]
+        [InlineData("7 AVE  S", "Seventh Avenue South")]
+        [InlineData("W  42 ST", "West 42nd Street")]
+        [InlineData("E  8 ST", "East 8th Street")]
+        [InlineData("W  111 ST", "West 111th Street")]
+        [InlineData("E  121 ST", "East 121st Street")]
+        [InlineData("E  123 ST", "East 123rd Street")]
+        [InlineData("BROADWAY", "Broadway")]
+        [InlineData("W  BROADWAY", "West Broadway")]
+        [InlineData("ASTOR PL", "Astor Place")]
+        [InlineData("AVE OF THE AMERICAS", "Avenue of the Americas")]
+        [InlineData("AVE C", "Avenue C")]
+        [InlineData("AVE S", "Avenue S")]
+        [InlineData("PARK AVE  S", "Park Avenue South")]
+        [InlineData("CENTRAL PARK W", "Central Park West")]
+        [InlineData("UNION SQ E", "Union Square East")]
+        [InlineData("ST NICHOLAS AVE", "St. Nicholas Avenue")]
+        [InlineData("AVE ST JOHN", "Avenue St. John")]
+        [InlineData("FDR DR", "FDR Drive")]
+        [InlineData("DR M L KING JR BLVD", "Dr. M L King Jr. Boulevard")]
+        [InlineData("MC KINLEY AVE", "McKinley Avenue")]
+        [InlineData("MCGUINNESS BLVD", "McGuinness Boulevard")]
+        [InlineData("O'BRIEN AVE", "O'Brien Avenue")]
+        [InlineData("BAY RIDGE PKWY", "Bay Ridge Parkway")]
+        [InlineData("", "")]
+        public void Display(string name, string expected)
+        {
+            Assert.Equal(expected, StreetNames.Display(name));
+        }
     }
 }

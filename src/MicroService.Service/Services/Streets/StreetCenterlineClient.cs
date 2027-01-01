@@ -24,6 +24,11 @@ namespace MicroService.Service.Services.Streets
     public sealed record StreetSegments(string? Spelling, IReadOnlyList<Geometry> Segments);
 
     /// <summary>
+    /// One segment of a street, under its centerline spelling.
+    /// </summary>
+    public sealed record StreetSegment(string Name, Geometry Shape);
+
+    /// <summary>
     /// The city's Street Centerline (CSCL, NYC Open Data <c>inkn-q76z</c>), read through the Socrata
     /// API: a street's segments by name and borough, and street names matching a search. Answers are
     /// kept a day in memory; the centerline changes a few times a year.
@@ -76,9 +81,7 @@ namespace MicroService.Service.Services.Streets
             var bySpelling = new Dictionary<string, List<Geometry>>(StringComparer.Ordinal);
             foreach (var row in document.RootElement.EnumerateArray())
             {
-                var spelling = row.TryGetProperty("full_street_name", out var n) ? n.GetString() : null;
-                if (spelling is not null && row.TryGetProperty("the_geom", out var shape) && shape.ValueKind == JsonValueKind.Object
-                    && shape.Deserialize<Geometry>(GeoJsonOptions) is { IsEmpty: false } geometry)
+                if (ToSegment(row) is var (spelling, geometry))
                 {
                     if (!bySpelling.TryGetValue(spelling, out var list))
                     {
@@ -97,6 +100,37 @@ namespace MicroService.Service.Services.Streets
             {
                 AbsoluteExpirationRelativeToNow = Lifetime,
                 Size = (segments.Segments.Sum(s => s.NumPoints) * 16) + 64,
+            });
+            return segments;
+        }
+
+        /// <summary>
+        /// The built streets in or through an area in WGS84: streets, boardwalks and step streets, not
+        /// highways, ramps, alleys, driveways or park paths.
+        /// </summary>
+        public async Task<IReadOnlyList<StreetSegment>> GetStreetsAroundAsync(Envelope area, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(area);
+
+            // Out to a thousandth of a degree, so buildings near each other share an answer
+            var (west, south) = (Math.Floor(area.MinX * 1000) / 1000, Math.Floor(area.MinY * 1000) / 1000);
+            var (east, north) = (Math.Ceiling(area.MaxX * 1000) / 1000, Math.Ceiling(area.MaxY * 1000) / 1000);
+            var box = string.Create(CultureInfo.InvariantCulture, $"{west:F3} {south:F3},{east:F3} {south:F3},{east:F3} {north:F3},{west:F3} {north:F3},{west:F3} {south:F3}");
+            var key = $"streets|around|{box}";
+            if (_cache.TryGetValue(key, out IReadOnlyList<StreetSegment>? cached) && cached is not null)
+            {
+                return cached;
+            }
+
+            var where = $"status='2' AND rw_type in('1','5','7') AND intersects(the_geom,'POLYGON(({box}))')";
+            var query = $"?$select=full_street_name,the_geom&$where={Uri.EscapeDataString(where)}&$limit={MaxSegments}";
+            using var document = await GetJsonAsync(query, cancellationToken).ConfigureAwait(false);
+            var segments = document.RootElement.EnumerateArray().Select(ToSegment).OfType<StreetSegment>().ToList();
+
+            _cache.Set(key, segments, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = Lifetime,
+                Size = (segments.Sum(s => s.Shape.NumPoints) * 16) + 64,
             });
             return segments;
         }
@@ -142,6 +176,15 @@ namespace MicroService.Service.Services.Streets
                 + "&$group=full_street_name,boroughcode&$order=segments DESC"
                 + $"&$limit={MaxSearchResults}";
         }
+
+        /// <summary>
+        /// A row as a street's segment, or null without a name or a usable shape.
+        /// </summary>
+        private static StreetSegment? ToSegment(JsonElement row) =>
+            Text(row, "full_street_name") is { } name && row.TryGetProperty("the_geom", out var shape) && shape.ValueKind == JsonValueKind.Object
+                && shape.Deserialize<Geometry>(GeoJsonOptions) is { IsEmpty: false } geometry
+                ? new StreetSegment(name, geometry)
+                : null;
 
         /// <summary>
         /// A search row as a name, or null without a name or a known borough; a row without a count has 0.
