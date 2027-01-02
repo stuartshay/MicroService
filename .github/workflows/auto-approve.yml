@@ -2,7 +2,7 @@ name: Auto Approve
 
 # pull_request, not pull_request_target: Renovate's branches are in this repository, so its runs get
 # the token this job asks for, and no run ever holds a write token for code from a fork. Dependabot
-# runs would get a read-only token, but Renovate owns updates (Dependabot has opened none since 2023).
+# is not used: Renovate owns updates.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
