@@ -16,6 +16,8 @@ namespace MicroService.Test.Extensions
         [InlineData("http://localhost:5173", true)]
         [InlineData("http://localhost:4173", true)]
         [InlineData("http://localhost:2000", true)]
+        [InlineData("http://localhost:3000", true)]
+        [InlineData("http://localhost:3500", true)]
         [InlineData("https://maps.navigatorglass.com", true)]
         [InlineData("https://navigatorglass.com", true)]
         [InlineData("https://evil.example", false)]
